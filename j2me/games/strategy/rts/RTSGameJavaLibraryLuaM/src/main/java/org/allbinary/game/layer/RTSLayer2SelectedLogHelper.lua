@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.layer.RTSLayer2SelectedLogHelper"] = RTSLayer
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -79,6 +80,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -89,22 +92,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -164,61 +189,61 @@ end
 function RTSLayer2SelectedLogHelper:steeringUp(pathFindingLayerInterface)
         self.logUtil:putF(tostring(StringMaker.new():append(pathFindingLayerInterface:getName()):append(" steering - Up")), self, self.TRACK_TO_FIRE_OR_MOVE)
 end
-java_overload(RTSLayer2SelectedLogHelper, "steeringUp", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end)
+java_overload(RTSLayer2SelectedLogHelper, "steeringUp", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end, "ClassOrInterfaceType:PathFindingLayerInterface")
 
 
 function RTSLayer2SelectedLogHelper:steeringFireOrStop(pathFindingLayerInterface)
         self.logUtil:putF(tostring(StringMaker.new():append(pathFindingLayerInterface:getName()):append(" steering - Fire/All Stop")), self, self.TRACK_TO_FIRE_OR_MOVE)
 end
-java_overload(RTSLayer2SelectedLogHelper, "steeringFireOrStop", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end)
+java_overload(RTSLayer2SelectedLogHelper, "steeringFireOrStop", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end, "ClassOrInterfaceType:PathFindingLayerInterface")
 
 
 function RTSLayer2SelectedLogHelper:buildingAbove(pathFindingLayerInterface)
         self.logUtil:putF(tostring(StringMaker.new():append(pathFindingLayerInterface:getName()):append(" Building Above")), self, self.BUILDING_CHASE)
 end
-java_overload(RTSLayer2SelectedLogHelper, "buildingAbove", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end)
+java_overload(RTSLayer2SelectedLogHelper, "buildingAbove", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end, "ClassOrInterfaceType:PathFindingLayerInterface")
 
 
 function RTSLayer2SelectedLogHelper:buildingChaseLeft(pathFindingLayerInterface, angle)
         self.logUtil:putF(tostring(StringMaker.new():append(pathFindingLayerInterface:getName()):append(" steering - Going Left: "):appendint(angle)), self, self.BUILDING_CHASE)
 end
-java_overload(RTSLayer2SelectedLogHelper, "buildingChaseLeft", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) and type(java_a2) == "number" end)
+java_overload(RTSLayer2SelectedLogHelper, "buildingChaseLeft", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) and type(java_a2) == "number" end, "ClassOrInterfaceType:PathFindingLayerInterface,INT:")
 
 
 function RTSLayer2SelectedLogHelper:buildingChaseRight(pathFindingLayerInterface, angle)
         self.logUtil:putF(tostring(StringMaker.new():append(pathFindingLayerInterface:getName()):append(" steering - Going Right: "):appendint(angle)), self, self.BUILDING_CHASE)
 end
-java_overload(RTSLayer2SelectedLogHelper, "buildingChaseRight", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) and type(java_a2) == "number" end)
+java_overload(RTSLayer2SelectedLogHelper, "buildingChaseRight", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) and type(java_a2) == "number" end, "ClassOrInterfaceType:PathFindingLayerInterface,INT:")
 
 
 function RTSLayer2SelectedLogHelper:buildingDown(pathFindingLayerInterface)
         self.logUtil:putF(tostring(StringMaker.new():append(pathFindingLayerInterface:getName()):append(" Building Below")), self, self.BUILDING_CHASE)
 end
-java_overload(RTSLayer2SelectedLogHelper, "buildingDown", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end)
+java_overload(RTSLayer2SelectedLogHelper, "buildingDown", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end, "ClassOrInterfaceType:PathFindingLayerInterface")
 
 
 function RTSLayer2SelectedLogHelper:buildingChaseDown(pathFindingLayerInterface, angle)
         self.logUtil:putF(tostring(StringMaker.new():append(pathFindingLayerInterface:getName()):append(" steering - Going Down: "):appendint(angle)), self, self.BUILDING_CHASE)
 end
-java_overload(RTSLayer2SelectedLogHelper, "buildingChaseDown", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) and type(java_a2) == "number" end)
+java_overload(RTSLayer2SelectedLogHelper, "buildingChaseDown", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) and type(java_a2) == "number" end, "ClassOrInterfaceType:PathFindingLayerInterface,INT:")
 
 
 function RTSLayer2SelectedLogHelper:buildingChaseUp(pathFindingLayerInterface, angle)
         self.logUtil:putF(tostring(StringMaker.new():append(pathFindingLayerInterface:getName()):append(" steering - Going Up: "):appendint(angle)), self, self.BUILDING_CHASE)
 end
-java_overload(RTSLayer2SelectedLogHelper, "buildingChaseUp", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) and type(java_a2) == "number" end)
+java_overload(RTSLayer2SelectedLogHelper, "buildingChaseUp", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) and type(java_a2) == "number" end, "ClassOrInterfaceType:PathFindingLayerInterface,INT:")
 
 
 function RTSLayer2SelectedLogHelper:buildingLeft(pathFindingLayerInterface)
         self.logUtil:putF(tostring(StringMaker.new():append(pathFindingLayerInterface:getName()):append(" Building Left")), self, self.BUILDING_CHASE)
 end
-java_overload(RTSLayer2SelectedLogHelper, "buildingLeft", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end)
+java_overload(RTSLayer2SelectedLogHelper, "buildingLeft", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end, "ClassOrInterfaceType:PathFindingLayerInterface")
 
 
 function RTSLayer2SelectedLogHelper:buildingRight(pathFindingLayerInterface)
         self.logUtil:putF(tostring(StringMaker.new():append(pathFindingLayerInterface:getName()):append(" Building Right")), self, self.BUILDING_CHASE)
 end
-java_overload(RTSLayer2SelectedLogHelper, "buildingRight", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end)
+java_overload(RTSLayer2SelectedLogHelper, "buildingRight", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end, "ClassOrInterfaceType:PathFindingLayerInterface")
 
 RTSLayer2SelectedLogHelper.instanceC = RTSLayer2SelectedLogHelper.new()
 

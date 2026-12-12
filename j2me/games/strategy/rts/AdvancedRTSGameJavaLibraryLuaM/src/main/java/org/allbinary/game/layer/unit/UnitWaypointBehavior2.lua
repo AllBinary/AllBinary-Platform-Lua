@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.layer.unit.UnitWaypointBehavior2"] = UnitWayp
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -120,6 +121,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -130,22 +133,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -157,20 +182,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -245,13 +281,13 @@ local BuildingSteeringVisitor = {}
             end
             if try_ok and try_error == "__jreturn" then return try_value end
     end
-    java_overload(BuildingSteeringVisitor, "visit", 1)
+    java_overload(BuildingSteeringVisitor, "visit", 1, nil, "ClassOrInterfaceType:Any")
     
 
     function BuildingSteeringVisitor:getPositionList()
             return self.positionList
     end
-    java_overload(BuildingSteeringVisitor, "getPositionList", 0)
+    java_overload(BuildingSteeringVisitor, "getPositionList", 0, nil, "")
 
 
 function UnitWaypointBehavior2:_init_fields()
@@ -298,13 +334,13 @@ function UnitWaypointBehavior2:initRange(weaponRange)
         self.sensorRange = weaponRange * 4
         self.associatedAdvancedRTSGameLayer.waypoint2LogHelperP:initRange(self.associatedAdvancedRTSGameLayer, self.closeRange, self.sensorRange)
 end
-java_overload(UnitWaypointBehavior2, "initRange", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(UnitWaypointBehavior2, "initRange", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function UnitWaypointBehavior2:getNextUnvisitedPathGeographicMapCellPosition()
         return self.nextUnvisitedPathGeographicMapCellPosition
 end
-java_overload(UnitWaypointBehavior2, "getNextUnvisitedPathGeographicMapCellPosition", 0)
+java_overload(UnitWaypointBehavior2, "getNextUnvisitedPathGeographicMapCellPosition", 0, nil, "")
 
 
 function UnitWaypointBehavior2:isRunning()
@@ -314,7 +350,7 @@ function UnitWaypointBehavior2:isRunning()
             return false
         end
 end
-java_overload(UnitWaypointBehavior2, "isRunning", 0)
+java_overload(UnitWaypointBehavior2, "isRunning", 0, nil, "")
 
 
 -- throws Exception
@@ -350,7 +386,7 @@ function UnitWaypointBehavior2:processTick(allBinaryLayerManager)
             return
         end
 end
-java_overload(UnitWaypointBehavior2, "processTick", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(UnitWaypointBehavior2, "processTick", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 -- throws Exception
@@ -362,7 +398,7 @@ function UnitWaypointBehavior2:onEnemyMovement(layerInterface)
             self:processPossibleTarget(layerInterface, anotherTargetDistance)
         end
 end
-java_overload(UnitWaypointBehavior2, "onEnemyMovement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) end)
+java_overload(UnitWaypointBehavior2, "onEnemyMovement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) end, "ClassOrInterfaceType:AdvancedRTSGameLayer")
 
 
 -- throws Exception
@@ -378,7 +414,7 @@ function UnitWaypointBehavior2:processPossibleTarget(layerInterface, anotherTarg
             self:setTarget(layerInterface, anotherTargetDistance)
         end
 end
-java_overload(UnitWaypointBehavior2, "processPossibleTarget", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) and type(java_a2) == "number" end)
+java_overload(UnitWaypointBehavior2, "processPossibleTarget", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) and type(java_a2) == "number" end, "ClassOrInterfaceType:AdvancedRTSGameLayer,INT:")
 
 
 -- throws Exception
@@ -393,7 +429,7 @@ function UnitWaypointBehavior2:teleportIfNoProgress()
             end
         end
 end
-java_overload(UnitWaypointBehavior2, "teleportIfNoProgress", 0)
+java_overload(UnitWaypointBehavior2, "teleportIfNoProgress", 0, nil, "")
 
 
 -- throws Exception
@@ -418,7 +454,7 @@ function UnitWaypointBehavior2:setTarget(layerInterface, anotherTargetDistance)
             end
         end
 end
-java_overload(UnitWaypointBehavior2, "setTarget", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) and type(java_a2) == "number" end)
+java_overload(UnitWaypointBehavior2, "setTarget", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) and type(java_a2) == "number" end, "ClassOrInterfaceType:AdvancedRTSGameLayer,INT:")
 
 
 -- throws Exception
@@ -437,7 +473,7 @@ function UnitWaypointBehavior2:setTargetPath()
             end
         end
 end
-java_overload(UnitWaypointBehavior2, "setTargetPath", 0)
+java_overload(UnitWaypointBehavior2, "setTargetPath", 0, nil, "")
 
 
 -- throws Exception
@@ -446,7 +482,7 @@ function UnitWaypointBehavior2:setGeographicMapCellHistoryPath(geographicMapCell
         self.nextUnvisitedPathGeographicMapCellPosition = SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
         java_super(UnitWaypointBehavior, "setGeographicMapCellHistoryPath", 1)(self, geographicMapCellPositionBasicArrayList)
 end
-java_overload(UnitWaypointBehavior2, "setGeographicMapCellHistoryPath", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) end)
+java_overload(UnitWaypointBehavior2, "setGeographicMapCellHistoryPath", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) end, "ClassOrInterfaceType:BasicArrayList")
 
 
 -- throws Exception
@@ -485,7 +521,7 @@ function UnitWaypointBehavior2:processWaypoint()
             end
         end
 end
-java_overload(UnitWaypointBehavior2, "processWaypoint", 0)
+java_overload(UnitWaypointBehavior2, "processWaypoint", 0, nil, "")
 
 
 -- throws Exception
@@ -501,7 +537,7 @@ function UnitWaypointBehavior2:wander()
         self:updateCurrentPathGeographicMapCellPosition()
         self.associatedAdvancedRTSGameLayer:trackTo(self.unitWaypointStrings.NEXT_PATH_NODE)
 end
-java_overload(UnitWaypointBehavior2, "wander", 0)
+java_overload(UnitWaypointBehavior2, "wander", 0, nil, "")
 
 
 function UnitWaypointBehavior2:visitIfAtMidPoint(geographicMapCellPosition)
@@ -536,7 +572,7 @@ function UnitWaypointBehavior2:visitIfAtMidPoint(geographicMapCellPosition)
         end
         return false
 end
-java_overload(UnitWaypointBehavior2, "visitIfAtMidPoint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) end)
+java_overload(UnitWaypointBehavior2, "visitIfAtMidPoint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) end, "ClassOrInterfaceType:GeographicMapCellPosition")
 
 
 -- throws Exception
@@ -557,7 +593,7 @@ function UnitWaypointBehavior2:processTargetList()
         end
         self:getPossibleTargetList():clear()
 end
-java_overload(UnitWaypointBehavior2, "processTargetList", 0)
+java_overload(UnitWaypointBehavior2, "processTargetList", 0, nil, "")
 
 
 -- throws Exception
@@ -594,7 +630,7 @@ function UnitWaypointBehavior2:processTargeting()
             end
         end
 end
-java_overload(UnitWaypointBehavior2, "processTargeting", 0)
+java_overload(UnitWaypointBehavior2, "processTargeting", 0, nil, "")
 
 
 function UnitWaypointBehavior2:updateCurrentPathGeographicMapCellPosition()
@@ -606,7 +642,7 @@ function UnitWaypointBehavior2:updateCurrentPathGeographicMapCellPosition()
             self.progressTimeDelayHelper:setStartTimeTNT()
         end
 end
-java_overload(UnitWaypointBehavior2, "updateCurrentPathGeographicMapCellPosition", 0)
+java_overload(UnitWaypointBehavior2, "updateCurrentPathGeographicMapCellPosition", 0, nil, "")
 
 
 -- throws Exception
@@ -622,7 +658,7 @@ function UnitWaypointBehavior2:setWaypointPath(waypointLayer)
             self:removeWaypoint(waypointLayer, self.unitWaypointStrings.ALREADY_THERE)
         end
 end
-java_overload(UnitWaypointBehavior2, "setWaypointPath", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) end)
+java_overload(UnitWaypointBehavior2, "setWaypointPath", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) end, "ClassOrInterfaceType:AdvancedRTSGameLayer")
 
 
 -- throws Exception
@@ -636,7 +672,7 @@ function UnitWaypointBehavior2:runWaypointPathTask(waypointLayer)
         self.waypointPathRunnable:setTargetLayer(waypointLayer)
         self.pathFindingThreadPool:runTask(self.waypointPathRunnable)
 end
-java_overload(UnitWaypointBehavior2, "runWaypointPathTask", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) end)
+java_overload(UnitWaypointBehavior2, "runWaypointPathTask", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) end, "ClassOrInterfaceType:AdvancedRTSGameLayer")
 
 
 -- throws Exception
@@ -649,7 +685,7 @@ function UnitWaypointBehavior2:removeWaypoint(waypointLayer, reason)
             self:clearTarget()
         end
 end
-java_overload(UnitWaypointBehavior2, "removeWaypoint", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "RTSLayer")) and (java_a2 == nil or type(java_a2) == "string") end)
+java_overload(UnitWaypointBehavior2, "removeWaypoint", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "RTSLayer")) and (java_a2 == nil or type(java_a2) == "string") end, "ClassOrInterfaceType:RTSLayer,ClassOrInterfaceType:String")
 
 
 -- throws Exception
@@ -661,7 +697,7 @@ function UnitWaypointBehavior2:clearTarget()
         self:setCurrentTargetDistance(MAX)
         TrackingEventHandler.getInstance():fireEvent(self.associatedAdvancedRTSGameLayer:getTrackingEvent())
 end
-java_overload(UnitWaypointBehavior2, "clearTarget", 0)
+java_overload(UnitWaypointBehavior2, "clearTarget", 0, nil, "")
 
 
 function UnitWaypointBehavior2:isWaypointListEmptyOrOnlyTargets()
@@ -677,19 +713,19 @@ function UnitWaypointBehavior2:isWaypointListEmptyOrOnlyTargets()
         end
         return true
 end
-java_overload(UnitWaypointBehavior2, "isWaypointListEmptyOrOnlyTargets", 0)
+java_overload(UnitWaypointBehavior2, "isWaypointListEmptyOrOnlyTargets", 0, nil, "")
 
 
 function UnitWaypointBehavior2:isCloseRange(layerInterface, targetDistance)
         return targetDistance < self.closeRange + layerInterface:getHalfHeight()
 end
-java_overload(UnitWaypointBehavior2, "isCloseRange", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) and type(java_a2) == "number" end)
+java_overload(UnitWaypointBehavior2, "isCloseRange", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) and type(java_a2) == "number" end, "ClassOrInterfaceType:AdvancedRTSGameLayer,INT:")
 
 
 function UnitWaypointBehavior2:isInSensorRange(layerInterface, targetDistance)
         return targetDistance < self.sensorRange + layerInterface:getHalfHeight()
 end
-java_overload(UnitWaypointBehavior2, "isInSensorRange", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "CollidableDestroyableDamageableLayer")) and type(java_a2) == "number" end)
+java_overload(UnitWaypointBehavior2, "isInSensorRange", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "CollidableDestroyableDamageableLayer")) and type(java_a2) == "number" end, "ClassOrInterfaceType:CollidableDestroyableDamageableLayer,INT:")
 
 
 function UnitWaypointBehavior2:getCurrentTargetingStateString()
@@ -705,7 +741,7 @@ function UnitWaypointBehavior2:getCurrentTargetingStateString()
         end
         return tostring(stringBuffer)
 end
-java_overload(UnitWaypointBehavior2, "getCurrentTargetingStateString", 0)
+java_overload(UnitWaypointBehavior2, "getCurrentTargetingStateString", 0, nil, "")
 
 
 -- throws Exception
@@ -718,7 +754,7 @@ function UnitWaypointBehavior2:addWaypointFromUser(advancedRTSGameLayer)
         self.targetList:add(advancedRTSGameLayer)
         self:clearTarget()
 end
-java_overload(UnitWaypointBehavior2, "addWaypointFromUser", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) end)
+java_overload(UnitWaypointBehavior2, "addWaypointFromUser", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AdvancedRTSGameLayer")) end, "ClassOrInterfaceType:AdvancedRTSGameLayer")
 
 
 -- throws Exception
@@ -731,14 +767,14 @@ function UnitWaypointBehavior2:addBuildingChase(allbinaryLayer, cellPosition)
             self:getSteeringVisitorList():add(self.buildingSteeringVisitor)
         end
 end
-java_overload(UnitWaypointBehavior2, "addBuildingChase", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayer")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) end)
+java_overload(UnitWaypointBehavior2, "addBuildingChase", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayer")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) end, "ClassOrInterfaceType:AllBinaryLayer,ClassOrInterfaceType:GeographicMapCellPosition")
 
 
 -- throws Exception
 function UnitWaypointBehavior2:buildingChase(allbinaryLayer, cellPosition)
         return self.associatedAdvancedRTSGameLayer:buildingChase(allbinaryLayer, cellPosition)
 end
-java_overload(UnitWaypointBehavior2, "buildingChase", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayer")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) end)
+java_overload(UnitWaypointBehavior2, "buildingChase", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayer")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) end, "ClassOrInterfaceType:AllBinaryLayer,ClassOrInterfaceType:GeographicMapCellPosition")
 
 UnitWaypointBehavior2.runningWaypointPathList = BasicArrayListD.new()
 UnitWaypointBehavior2.TARGET_DISTANCE = "Target Distance"

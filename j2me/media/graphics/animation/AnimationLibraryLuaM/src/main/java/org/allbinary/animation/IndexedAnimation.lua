@@ -18,9 +18,10 @@ package.loaded["org.allbinary.animation.IndexedAnimation"] = IndexedAnimation
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -94,6 +95,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -104,22 +107,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -180,43 +205,43 @@ end
 function IndexedAnimation:getAnimationBehavior()
         return self.animationBehaviorP
 end
-java_overload(IndexedAnimation, "getAnimationBehavior", 0)
+java_overload(IndexedAnimation, "getAnimationBehavior", 0, nil, "")
 
 
 function IndexedAnimation:reset()
         self.animationBehaviorP:reset()
         self:setFrame(0)
 end
-java_overload(IndexedAnimation, "reset", 0)
+java_overload(IndexedAnimation, "reset", 0, nil, "")
 
 
 function IndexedAnimation:setFrame(index)
 end
-java_overload(IndexedAnimation, "setFrame", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(IndexedAnimation, "setFrame", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function IndexedAnimation:getFrame()
         return 0
 end
-java_overload(IndexedAnimation, "getFrame", 0)
+java_overload(IndexedAnimation, "getFrame", 0, nil, "")
 
 
 -- throws Exception
 function IndexedAnimation:getAnimationSize()
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(IndexedAnimation, "getAnimationSize", 0)
+java_overload(IndexedAnimation, "getAnimationSize", 0, nil, "")
 
 
 function IndexedAnimation:getSize()
         return 0
 end
-java_overload(IndexedAnimation, "getSize", 0)
+java_overload(IndexedAnimation, "getSize", 0, nil, "")
 
 
 function IndexedAnimation:previousFrame()
 end
-java_overload(IndexedAnimation, "previousFrame", 0)
+java_overload(IndexedAnimation, "previousFrame", 0, nil, "")
 
 
 function IndexedAnimation:isLastFrame()
@@ -226,18 +251,18 @@ function IndexedAnimation:isLastFrame()
             return false
         end
 end
-java_overload(IndexedAnimation, "isLastFrame", 0)
+java_overload(IndexedAnimation, "isLastFrame", 0, nil, "")
 
 
 function IndexedAnimation:setSequence(sequence)
 end
-java_overload(IndexedAnimation, "setSequence", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and (java_a1.jt == nil or java_a1.jt == "I") and (java_a1[1] == nil or math.type(java_a1[1]) == "integer"))) end)
+java_overload(IndexedAnimation, "setSequence", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and (java_a1.jt == nil or java_a1.jt == "I") and (java_a1[1] == nil or math.type(java_a1[1]) == "integer"))) end, "ArrayType:[INT:")
 
 
 function IndexedAnimation:getSequence()
         return PrimitiveIntUtil.getArrayInstance()
 end
-java_overload(IndexedAnimation, "getSequence", 0)
+java_overload(IndexedAnimation, "getSequence", 0, nil, "")
 
 
 function IndexedAnimation:setState(indexedAnimation)
@@ -245,19 +270,19 @@ function IndexedAnimation:setState(indexedAnimation)
         self:setDx(indexedAnimation:getDx())
         self:setDy(indexedAnimation:getDy())
 end
-java_overload(IndexedAnimation, "setState", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "IndexedAnimation")) end)
+java_overload(IndexedAnimation, "setState", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "IndexedAnimation")) end, "ClassOrInterfaceType:IndexedAnimation")
 
 
 function IndexedAnimation:getWidth()
         return 0
 end
-java_overload(IndexedAnimation, "getWidth", 0)
+java_overload(IndexedAnimation, "getWidth", 0, nil, "")
 
 
 function IndexedAnimation:getHeight()
         return 0
 end
-java_overload(IndexedAnimation, "getHeight", 0)
+java_overload(IndexedAnimation, "getHeight", 0, nil, "")
 
 return IndexedAnimation
 

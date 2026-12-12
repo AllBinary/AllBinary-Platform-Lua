@@ -18,9 +18,10 @@ package.loaded["org.allbinary.math.NoDecimalTrigTable"] = NoDecimalTrigTable
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -56,8 +57,10 @@ end
 
 local function java_new_array(default, size, ...)
     local array = {n = size}
-    for index = 1, size do
-        if select("#", ...) > 0 then array[index] = java_new_array(default, ...) else array[index] = default end
+    if select("#", ...) > 0 then
+        for index = 1, size do array[index] = java_new_array(default, ...) end
+    else
+        for index = 1, size do array[index] = default end
     end
     return array
 end
@@ -1233,32 +1236,32 @@ function NoDecimalTrigTable:antiTan(dx, dy)
             for index = 180, 90 + 1, -1 do
                 if ratio <= self.noDecimalTan[index + 1] then
                     if ratio > self.noDecimalTan[index - 1 + 1] then
-                        return (index)
+                        return (((java_int(index) + 0x8000 & 0xFFFF) - 0x8000))
                     elseif rawequal(self.noDecimalTan[index - 1 + 1], MAX_VALUE) and ratio > MIN_VALUE then
-                        return (index)
+                        return (((java_int(index) + 0x8000 & 0xFFFF) - 0x8000))
                     end
                 end
             end
         elseif (dx < 0 and dy <= 0) then
             for index = 270, 180 + 1, -1 do
                 if ratio < self.noDecimalTan[index + 1] and ratio >= self.noDecimalTan[index - 1 + 1] then
-                    return (index)
+                    return (((java_int(index) + 0x8000 & 0xFFFF) - 0x8000))
                 end
             end
         elseif (dx < 0 and dy > 0) then
             for index = ((self.noDecimalTan.n or #self.noDecimalTan) - 1), 270 + 1, -1 do
                 if ratio < self.noDecimalTan[index + 1] then
                     if ratio >= self.noDecimalTan[index - 1 + 1] then
-                        return (index)
+                        return (((java_int(index) + 0x8000 & 0xFFFF) - 0x8000))
                     elseif rawequal(self.noDecimalTan[index - 1 + 1], MAX_VALUE) and ratio >= MIN_VALUE then
-                        return (index)
+                        return (((java_int(index) + 0x8000 & 0xFFFF) - 0x8000))
                     end
                 end
             end
         elseif (dx >= 0 and dy >= 0) then
             for index = 90, 0 + 1, -1 do
                 if ratio < self.noDecimalTan[index + 1] and ratio >= self.noDecimalTan[index - 1 + 1] then
-                    return (index)
+                    return (((java_int(index) + 0x8000 & 0xFFFF) - 0x8000))
                 end
             end
         end
@@ -1303,7 +1306,7 @@ function NoDecimalTrigTable:antiTanDebug(screenX, screenY, targetX, targetY)
                 angleOfTarget = self:antiTan(dx[index + 1], dy[index2 + 1])
                 angle = angleFactory:getAt(angleOfTarget)
                 stringMaker:delete(0, stringMaker:length())
-                PreLogUtil.put(tostring(stringMaker:append(CommonLabels.getInstance().INDEX_LABEL):appendint(index):append(" index2: "):appendint(index2):append(PositionStrings.getInstance().DX_LABEL):appendint(dx[index + 1]):append(PositionStrings.getInstance().DY_LABEL):appendint(dy[index2 + 1]):append(TARGET_ANGLE):appendshort(angleOfTarget):append(CommonSeps.getInstance().EQUALS):appendshort(java_int(angle:getValue()))), self, METHOD_NAME)
+                PreLogUtil.put(tostring(stringMaker:append(CommonLabels.getInstance().INDEX_LABEL):appendint(index):append(" index2: "):appendint(index2):append(PositionStrings.getInstance().DX_LABEL):appendint(dx[index + 1]):append(PositionStrings.getInstance().DY_LABEL):appendint(dy[index2 + 1]):append(TARGET_ANGLE):appendshort(angleOfTarget):append(CommonSeps.getInstance().EQUALS):appendshort(((java_int(angle:getValue()) + 0x8000 & 0xFFFF) - 0x8000))), self, METHOD_NAME)
             end
         end
         angleOfTarget = self:antiTan(dx[1], dy[1])

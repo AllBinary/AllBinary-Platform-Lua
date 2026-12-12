@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.layer.geographic.map.LayerCoveringCellPositio
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -85,8 +86,8 @@ end
 -- throws Exception
 function LayerCoveringCellPositionsUtil:getAll(geographicMapInterface, topLeftGeographicMapCellPosition, layerInterface, reusableList)
         reusableList:clear()
-        local columns = layerInterface:getWidth() / geographicMapInterface:getAllBinaryTiledLayer():getCellWidth()
-        local rows = layerInterface:getHeight() / geographicMapInterface:getAllBinaryTiledLayer():getCellHeight()
+        local columns = java_idiv(layerInterface:getWidth(), geographicMapInterface:getAllBinaryTiledLayer():getCellWidth())
+        local rows = java_idiv(layerInterface:getHeight(), geographicMapInterface:getAllBinaryTiledLayer():getCellHeight())
         if rawequal(columns, 0) then
             columns = 1
         end

@@ -18,9 +18,10 @@ package.loaded["org.allbinary.graphics.displayable.DisplayInfoSingleton"] = Disp
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -51,8 +52,10 @@ local ScalableListener = java_lazy("org.allbinary.graphics.displayable.ScalableL
 
 local function java_new_array(default, size, ...)
     local array = {n = size}
-    for index = 1, size do
-        if select("#", ...) > 0 then array[index] = java_new_array(default, ...) else array[index] = default end
+    if select("#", ...) > 0 then
+        for index = 1, size do array[index] = java_new_array(default, ...) end
+    else
+        for index = 1, size do array[index] = default end
     end
     return array
 end
@@ -196,8 +199,8 @@ function DisplayInfoSingleton:setLastSizeForce(aLastWidth, aLastHeight, reason)
         self.logUtil:putF(tostring(stringMaker:append(self.FULL_WIDTH):appendint(aFullWidth):append(self.FULL_HEIGHT):appendint(aFullHeight):append(tostring(self))), self, self.SET_LAST_SIZE_METHOD_NAME)
         local operatingSystemInterface = OperatingSystemFactory.getInstance():getOperatingSystemInstance()
         if operatingSystemInterface:isOverScan() then
-            aLastWidth = aLastWidth * operatingSystemInterface:getOverScanXPercent() / 100
-            aLastHeight = aLastHeight * operatingSystemInterface:getOverScanYPercent() / 100
+            aLastWidth = java_idiv(aLastWidth * operatingSystemInterface:getOverScanXPercent(), 100)
+            aLastHeight = java_idiv(aLastHeight * operatingSystemInterface:getOverScanYPercent(), 100)
         end
         if operatingSystemInterface:isScalable() then
             if self:isPortraitWH(aLastWidth, aLastHeight) then
@@ -314,8 +317,8 @@ function DisplayInfoSingleton:update(displayable, reason)
                 self.logUtil:putF(tostring(stringMaker:append(self.UPDATE_FROM_ORIENTATION_CHANGE)), self, self.commonStrings.UPDATE)
                 local operatingSystemInterface = OperatingSystemFactory.getInstance():getOperatingSystemInstance()
                 if operatingSystemInterface:isOverScan() then
-                    aLastWidth = aLastWidth * operatingSystemInterface:getOverScanXPercent() / 100
-                    aLastHeight = aLastHeight * operatingSystemInterface:getOverScanYPercent() / 100
+                    aLastWidth = java_idiv(aLastWidth * operatingSystemInterface:getOverScanXPercent(), 100)
+                    aLastHeight = java_idiv(aLastHeight * operatingSystemInterface:getOverScanYPercent(), 100)
                 end
                 if operatingSystemInterface:isScalable() then
                     if self:isPortraitWH(aLastWidth, aLastHeight) then

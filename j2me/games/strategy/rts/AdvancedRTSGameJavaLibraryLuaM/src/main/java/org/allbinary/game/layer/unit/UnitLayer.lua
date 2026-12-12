@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.layer.unit.UnitLayer"] = UnitLayer
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -202,6 +203,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -212,22 +215,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -239,20 +264,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -359,7 +395,7 @@ function UnitLayer:setAllBinaryGameLayerManager(allBinaryGameLayerManager)
         java_super(AdvancedRTSGameLayer, "setAllBinaryGameLayerManager", 1)(self, allBinaryGameLayerManager)
         self.initPathAnimation:setAllBinaryGameLayerManager(allBinaryGameLayerManager)
 end
-java_overload(UnitLayer, "setAllBinaryGameLayerManager", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryGameLayerManager")) end)
+java_overload(UnitLayer, "setAllBinaryGameLayerManager", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryGameLayerManager")) end, "ClassOrInterfaceType:AllBinaryGameLayerManager")
 
 
 -- throws Exception
@@ -375,7 +411,7 @@ function UnitLayer:updateWaypointBehavior(geographicMapInterface)
         java_super(AdvancedRTSGameLayer, "updateWaypointBehavior", 1)(self, geographicMapInterface)
         self:initRangeHack()
 end
-java_overload(UnitLayer, "updateWaypointBehavior", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicGeographicMap")) end)
+java_overload(UnitLayer, "updateWaypointBehavior", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicGeographicMap")) end, "ClassOrInterfaceType:BasicGeographicMap")
 
 
 -- throws Exception
@@ -388,7 +424,7 @@ function UnitLayer:construct(rtsPlayerLayerInterface)
         self:updateSensorGeographicMapCellPositionList()
         self:getUnitWaypointBehavior():setLastPathGeographicMapCellPosition(self:getUnitWaypointBehavior():getCurrentPathGeographicMapCellPosition())
 end
-java_overload(UnitLayer, "construct", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSPlayerLayerInterface")) end)
+java_overload(UnitLayer, "construct", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSPlayerLayerInterface")) end, "ClassOrInterfaceType:RTSPlayerLayerInterface")
 
 
 -- throws Exception
@@ -401,7 +437,7 @@ function UnitLayer:updateSensorGeographicMapCellPositionList()
             local geographicMapCompositeInterface = self.allBinaryGameLayerManagerP
             local geographicMapInterface = geographicMapCompositeInterface:getGeographicMapInterface()[1]
             local tiledLayer = geographicMapInterface:getAllBinaryTiledLayer()
-            local totalCells = (sensorRange / tiledLayer:getCellHeight()) / 2
+            local totalCells = java_idiv((java_idiv(sensorRange, tiledLayer:getCellHeight())), 2)
             local geographicMapCellPositionFactory = geographicMapInterface:getGeographicMapCellPositionFactory()
             local column = currentGeographicMapCellPosition:getColumn()
             local row = currentGeographicMapCellPosition:getRow()
@@ -431,27 +467,27 @@ function UnitLayer:updateSensorGeographicMapCellPositionList()
             end
         end
 end
-java_overload(UnitLayer, "updateSensorGeographicMapCellPositionList", 0)
+java_overload(UnitLayer, "updateSensorGeographicMapCellPositionList", 0, nil, "")
 
 
 function UnitLayer:getSensorGeographicMapCellPositionList()
         return self.sensorGeographicMapCellPositionList
 end
-java_overload(UnitLayer, "getSensorGeographicMapCellPositionList", 0)
+java_overload(UnitLayer, "getSensorGeographicMapCellPositionList", 0, nil, "")
 
 
 function UnitLayer:select()
         self.pathAnimation = self.initPathAnimation
         java_super(AdvancedRTSGameLayer, "select", 0)(self)
 end
-java_overload(UnitLayer, "select", 0)
+java_overload(UnitLayer, "select", 0, nil, "")
 
 
 function UnitLayer:deselect()
         self.pathAnimation = NullAnimationFactory.getFactoryInstance():getInstance(0)
         java_super(AdvancedRTSGameLayer, "deselect", 0)(self)
 end
-java_overload(UnitLayer, "deselect", 0)
+java_overload(UnitLayer, "deselect", 0, nil, "")
 
 
 function UnitLayer:setSelected(selected)
@@ -468,7 +504,7 @@ function UnitLayer:setSelected(selected)
             self.rtsLayer2LogHelper = RTSLayer2LogHelper.getInstance()
         end
 end
-java_overload(UnitLayer, "setSelected", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(UnitLayer, "setSelected", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 -- throws Exception
@@ -492,14 +528,14 @@ function UnitLayer:setClosestGeographicMapCellHistory(pathsList)
             self:teleportTo(geographicMapCellPosition)
         end
 end
-java_overload(UnitLayer, "setClosestGeographicMapCellHistory", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) end)
+java_overload(UnitLayer, "setClosestGeographicMapCellHistory", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) end, "ClassOrInterfaceType:BasicArrayList")
 
 
 -- throws Exception
 function UnitLayer:init(geographicMapCellHistory, geographicMapCellPositionBasicArrayList)
         geographicMapCellHistory:trackAll(geographicMapCellPositionBasicArrayList)
 end
-java_overload(UnitLayer, "init", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellHistory")) and (java_a2 == nil or java_is(java_a2, "BasicArrayList")) end)
+java_overload(UnitLayer, "init", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellHistory")) and (java_a2 == nil or java_is(java_a2, "BasicArrayList")) end, "ClassOrInterfaceType:GeographicMapCellHistory,ClassOrInterfaceType:BasicArrayList")
 
 
 function UnitLayer:onMovement(trackingEvent)
@@ -516,7 +552,7 @@ function UnitLayer:onMovement(trackingEvent)
             self.logUtil:put(self.commonStrings.EXCEPTION, self, "onMovement", e)
         end
 end
-java_overload(UnitLayer, "onMovement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "TrackingEvent")) end)
+java_overload(UnitLayer, "onMovement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "TrackingEvent")) end, "ClassOrInterfaceType:TrackingEvent")
 
 
 -- throws Exception
@@ -526,7 +562,7 @@ function UnitLayer:onMovementFound(trackingEvent)
             self:getUnitWaypointBehavior():getPossibleTargetList():add(layerInterface)
         end
 end
-java_overload(UnitLayer, "onMovementFound", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "TrackingEvent")) end)
+java_overload(UnitLayer, "onMovementFound", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "TrackingEvent")) end, "ClassOrInterfaceType:TrackingEvent")
 
 
 function UnitLayer:initRangeHack()
@@ -539,7 +575,7 @@ function UnitLayer:initRangeHack()
         self:getUnitWaypointBehavior():initRange(self.weaponRange)
         self.fireTimeHelper.delay = (java_int(weaponProperties:getReloadTime()))
 end
-java_overload(UnitLayer, "initRangeHack", 0)
+java_overload(UnitLayer, "initRangeHack", 0, nil, "")
 
 
 -- throws Exception
@@ -568,14 +604,14 @@ function UnitLayer:processBuiltTick(allBinaryLayerManager)
         self.captionAnimationHelper:tick()
         self:getUnitWaypointBehavior():processTick(allBinaryLayerManager)
 end
-java_overload(UnitLayer, "processBuiltTick", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(UnitLayer, "processBuiltTick", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 function UnitLayer:teleportTo(geographicMapCellPosition)
         local point = geographicMapCellPosition:getMidPoint()
         self:setPosition(point:getX() - self:getHalfWidth(), point:getY() - self:getHalfHeight(), self.z)
 end
-java_overload(UnitLayer, "teleportTo", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) end)
+java_overload(UnitLayer, "teleportTo", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) end, "ClassOrInterfaceType:GeographicMapCellPosition")
 
 
 -- throws Exception
@@ -589,7 +625,7 @@ function UnitLayer:getCurrentGeographicMapCellPosition()
         end
         return geographicMapCellPosition
 end
-java_overload(UnitLayer, "getCurrentGeographicMapCellPosition", 0)
+java_overload(UnitLayer, "getCurrentGeographicMapCellPosition", 0, nil, "")
 
 
 -- throws Exception
@@ -600,7 +636,7 @@ function UnitLayer:fire(layerManager, gameKeyEvent)
             self:reload()
         end
 end
-java_overload(UnitLayer, "fire", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+java_overload(UnitLayer, "fire", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
 
 
 -- throws Exception
@@ -609,7 +645,7 @@ function UnitLayer:left()
         self.decalAnimation:previousRotation()
         self.rotationAnimationInterfaceP:previousRotation()
 end
-java_overload(UnitLayer, "left", 0)
+java_overload(UnitLayer, "left", 0, nil, "")
 
 
 -- throws Exception
@@ -618,7 +654,7 @@ function UnitLayer:right()
         self.decalAnimation:nextRotation()
         self.rotationAnimationInterfaceP:nextRotation()
 end
-java_overload(UnitLayer, "right", 0)
+java_overload(UnitLayer, "right", 0, nil, "")
 
 
 function UnitLayer:down()
@@ -627,7 +663,7 @@ function UnitLayer:down()
             self:accelerate(self.decelerationBasicDecimal)
         end
 end
-java_overload(UnitLayer, "down", 0)
+java_overload(UnitLayer, "down", 0, nil, "")
 
 
 function UnitLayer:up()
@@ -636,7 +672,7 @@ function UnitLayer:up()
             self:accelerate(self.accelerationBasicDecimal)
         end
 end
-java_overload(UnitLayer, "up", 0)
+java_overload(UnitLayer, "up", 0, nil, "")
 
 
 function UnitLayer:initInputProcessors()
@@ -648,7 +684,7 @@ function UnitLayer:initInputProcessors()
         self.inputProcessorArray[Canvas.UP + 1] = SpecialUpGameInputProcessor.new(self)
         java_super(AdvancedRTSGameLayer, "initInputProcessors", 0)(self)
 end
-java_overload(UnitLayer, "initInputProcessors", 0)
+java_overload(UnitLayer, "initInputProcessors", 0, nil, "")
 
 
 -- throws Exception
@@ -664,13 +700,13 @@ function UnitLayer:processInput(layerManager)
         self:groundFriction()
         self:move()
 end
-java_overload(UnitLayer, "processInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(UnitLayer, "processInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 function UnitLayer:accelerate(accelerate)
         self:getVehicleProperties():getVelocityProperties():addVelocityi(accelerate:getUnscaled(), java_int(self.rotationAnimationInterfaceP:getAngleInfoP():getAngle()), 90)
 end
-java_overload(UnitLayer, "accelerate", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicDecimal")) end)
+java_overload(UnitLayer, "accelerate", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicDecimal")) end, "ClassOrInterfaceType:BasicDecimal")
 
 
 -- throws Exception
@@ -679,9 +715,9 @@ function UnitLayer:fireAll(layerManager)
         local angle = java_int((angleInfo:getAngle() + self.slightAngle))
         self.hashtable:put(SmallIntegerSingletonFactory.getInstance():getAt(1), SmallIntegerSingletonFactory.getInstance():getAt(java_int(AngleFactory.getInstance():getAt(angle):getValue())))
         local salvoInterface = self:getPartInterfaceArray()[1]
-        salvoInterface:process(layerManager, angle, 90)
+        salvoInterface:process(layerManager, ((java_int(angle) + 0x8000 & 0xFFFF) - 0x8000), ((java_int(90) + 0x8000 & 0xFFFF) - 0x8000))
 end
-java_overload(UnitLayer, "fireAll", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(UnitLayer, "fireAll", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 function UnitLayer:downgrade()
@@ -689,21 +725,21 @@ function UnitLayer:downgrade()
             java_super(AdvancedRTSGameLayer, "downgrade", 0)(self)
         end
 end
-java_overload(UnitLayer, "downgrade", 0)
+java_overload(UnitLayer, "downgrade", 0, nil, "")
 
 
 function UnitLayer:upgrade()
         java_super(AdvancedRTSGameLayer, "upgrade", 0)(self)
         self:initRangeHack()
 end
-java_overload(UnitLayer, "upgrade", 0)
+java_overload(UnitLayer, "upgrade", 0, nil, "")
 
 
 function UnitLayer:groundFriction()
         local vehicleFrictionProperties = self:getVehicleProperties():getVehicleFrictionProperties()
         self:getVehicleProperties():getVehicleFrictionProperties():friction(self:getVehicleProperties():getVelocityProperties(), vehicleFrictionProperties:getTireFrictionNominator())
 end
-java_overload(UnitLayer, "groundFriction", 0)
+java_overload(UnitLayer, "groundFriction", 0, nil, "")
 
 
 -- throws Exception
@@ -716,7 +752,7 @@ function UnitLayer:trackTo(reason)
         self.rtsLogHelper:trackTo(self, nextUnvisitedPathGeographicMapCellPosition, dx, dy, reason)
         self:trackToDXY(dx, dy)
 end
-java_overload(UnitLayer, "trackTo", 1, function(java_a1) return true and (java_a1 == nil or type(java_a1) == "string") end)
+java_overload(UnitLayer, "trackTo", 1, function(java_a1) return true and (java_a1 == nil or type(java_a1) == "string") end, "ClassOrInterfaceType:String")
 
 
 -- throws Exception
@@ -724,7 +760,7 @@ function UnitLayer:trackToDXY(dx, dy)
         local angleOfTarget = 0
         self:trackToDXYTargetAngle(dx, dy, angleOfTarget)
 end
-java_overload(UnitLayer, "trackToDXY", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(UnitLayer, "trackToDXY", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 -- throws Exception
@@ -794,7 +830,7 @@ function UnitLayer:turnTo(dx, dy, targetAngle)
             return false
         end
 end
-java_overload(UnitLayer, "turnTo", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "number" end)
+java_overload(UnitLayer, "turnTo", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "number" end, "INT:,INT:,INT:")
 
 
 function UnitLayer:handleDeltalX(dx, dy)
@@ -809,7 +845,7 @@ function UnitLayer:handleDeltalX(dx, dy)
         end
         self.rtsLogHelper:handle(self, self.movementAngle)
 end
-java_overload(UnitLayer, "handleDeltalX", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(UnitLayer, "handleDeltalX", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 function UnitLayer:handleDeltalY(dx, dy)
@@ -824,7 +860,7 @@ function UnitLayer:handleDeltalY(dx, dy)
         end
         self.rtsLogHelper:handle(self, self.movementAngle)
 end
-java_overload(UnitLayer, "handleDeltalY", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(UnitLayer, "handleDeltalY", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 -- throws Exception
@@ -843,7 +879,7 @@ function UnitLayer:trackToDXYTargetAngle(dx, dy, targetAngle)
             self:fireOrMove()
         end
 end
-java_overload(UnitLayer, "trackToDXYTargetAngle", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "number" end)
+java_overload(UnitLayer, "trackToDXYTargetAngle", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "number" end, "INT:,INT:,INT:")
 
 
 -- throws Exception
@@ -863,7 +899,7 @@ function UnitLayer:fireOrMove()
             TrackingEventHandler.getInstance():fireEvent(self:getTrackingEvent())
         end
 end
-java_overload(UnitLayer, "fireOrMove", 0)
+java_overload(UnitLayer, "fireOrMove", 0, nil, "")
 
 
 function UnitLayer:move()
@@ -907,7 +943,7 @@ function UnitLayer:move()
             self.logUtil:put(self.commonStrings.EXCEPTION, self, "move", e)
         end
 end
-java_overload(UnitLayer, "move", 0)
+java_overload(UnitLayer, "move", 0, nil, "")
 
 
 function UnitLayer:allStop()
@@ -915,7 +951,7 @@ function UnitLayer:allStop()
         velocityProperties:getVelocityXBasicDecimalP():setint(0)
         velocityProperties:getVelocityYBasicDecimalP():setint(0)
 end
-java_overload(UnitLayer, "allStop", 0)
+java_overload(UnitLayer, "allStop", 0, nil, "")
 
 
 function UnitLayer:paint(graphics)
@@ -934,7 +970,7 @@ function UnitLayer:paint(graphics)
             self.resourceAnimation:paintXY(graphics, viewX, viewY)
         end
 end
-java_overload(UnitLayer, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(UnitLayer, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 -- throws Exception
@@ -942,13 +978,13 @@ function UnitLayer:onBuildingEvent(event)
         local buildingLayer = event:getRtsLayer()
         self:getUnitWaypointBehavior():moveAwayFromBuilding(buildingLayer)
 end
-java_overload(UnitLayer, "onBuildingEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSLayerEvent")) end)
+java_overload(UnitLayer, "onBuildingEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSLayerEvent")) end, "ClassOrInterfaceType:RTSLayerEvent")
 
 
 function UnitLayer:getVehicleProperties()
         return self.vehicleProperties
 end
-java_overload(UnitLayer, "getVehicleProperties", 0)
+java_overload(UnitLayer, "getVehicleProperties", 0, nil, "")
 
 
 -- throws Exception
@@ -959,14 +995,14 @@ function UnitLayer:damage(damage, damageType)
             self:getHealthInterface():damage(damage)
         end
 end
-java_overload(UnitLayer, "damage", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(UnitLayer, "damage", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 -- throws Exception
 function UnitLayer:getDamage(damageType)
         return 0
 end
-java_overload(UnitLayer, "getDamage", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(UnitLayer, "getDamage", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 -- throws Exception
@@ -995,20 +1031,20 @@ function UnitLayer:setDestroyed(destroyed)
             end
         end
 end
-java_overload(UnitLayer, "setDestroyed", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(UnitLayer, "setDestroyed", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function UnitLayer:getLoad()
         return self.resourceLoad
 end
-java_overload(UnitLayer, "getLoad", 0)
+java_overload(UnitLayer, "getLoad", 0, nil, "")
 
 
 -- throws Exception
 function UnitLayer:clearResourceAnimation()
         self.resourceAnimation = NullIndexedAnimationFactory.getFactoryInstance():getInstance(0)
 end
-java_overload(UnitLayer, "clearResourceAnimation", 0)
+java_overload(UnitLayer, "clearResourceAnimation", 0, nil, "")
 
 
 -- throws Exception
@@ -1020,13 +1056,13 @@ function UnitLayer:setLoad(resource)
         end
         self.resourceLoad = resource
 end
-java_overload(UnitLayer, "setLoad", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(UnitLayer, "setLoad", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function UnitLayer:addLoad(resource)
         self.resourceLoad = self.resourceLoad + (resource)
 end
-java_overload(UnitLayer, "addLoad", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(UnitLayer, "addLoad", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 -- throws Exception
@@ -1037,7 +1073,7 @@ function UnitLayer:handleCost(ownerLayer)
             self:setLoad(0)
         end
 end
-java_overload(UnitLayer, "handleCost", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end)
+java_overload(UnitLayer, "handleCost", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end, "ClassOrInterfaceType:PathFindingLayerInterface")
 
 
 function UnitLayer:createHudPaintable()
@@ -1046,20 +1082,20 @@ function UnitLayer:createHudPaintable()
         rtsLayerHudPaintable:setRtsLayer(self)
         return rtsLayerHudPaintable
 end
-java_overload(UnitLayer, "createHudPaintable", 0)
+java_overload(UnitLayer, "createHudPaintable", 0, nil, "")
 
 
 function UnitLayer:getHudPaintable()
         local rtsLayerHudPaintable = RTSLayerHudPaintable.getInstance()
         return rtsLayerHudPaintable
 end
-java_overload(UnitLayer, "getHudPaintable", 0)
+java_overload(UnitLayer, "getHudPaintable", 0, nil, "")
 
 
 function UnitLayer:getType()
         return 1
 end
-java_overload(UnitLayer, "getType", 0)
+java_overload(UnitLayer, "getType", 0, nil, "")
 
 
 function UnitLayer.getStaticType()
@@ -1070,31 +1106,31 @@ end
 function UnitLayer:getUnitWaypointBehavior()
         return self:getWaypointBehavior()
 end
-java_overload(UnitLayer, "getUnitWaypointBehavior", 0)
+java_overload(UnitLayer, "getUnitWaypointBehavior", 0, nil, "")
 
 
 function UnitLayer:getTrackingEvent()
         return self.trackingEvent
 end
-java_overload(UnitLayer, "getTrackingEvent", 0)
+java_overload(UnitLayer, "getTrackingEvent", 0, nil, "")
 
 
 function UnitLayer:getCaptionAnimationHelper()
         return self.captionAnimationHelper
 end
-java_overload(UnitLayer, "getCaptionAnimationHelper", 0)
+java_overload(UnitLayer, "getCaptionAnimationHelper", 0, nil, "")
 
 
 function UnitLayer:isSelfUpgradeable()
         return false
 end
-java_overload(UnitLayer, "isSelfUpgradeable", 0)
+java_overload(UnitLayer, "isSelfUpgradeable", 0, nil, "")
 
 
 function UnitLayer:getMaxResourceLoad()
         return self.maxResourceLoad
 end
-java_overload(UnitLayer, "getMaxResourceLoad", 0)
+java_overload(UnitLayer, "getMaxResourceLoad", 0, nil, "")
 
 
 function UnitLayer.getPartialpositionlist()

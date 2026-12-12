@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.layer.AdvancedRTSGameLayer"] = AdvancedRTSGam
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -126,6 +127,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -136,22 +139,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -163,20 +188,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -246,7 +282,7 @@ function AdvancedRTSGameLayer:updateWaypointBehavior(geographicMapInterface)
         java_super(RTSLayer, "updateWaypointBehavior", 1)(self, geographicMapInterface)
         self:getWaypointBehavior():getWaypoint():setAllBinaryGameLayerManager(self.allBinaryGameLayerManagerP)
 end
-java_overload(AdvancedRTSGameLayer, "updateWaypointBehavior", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicGeographicMap")) end)
+java_overload(AdvancedRTSGameLayer, "updateWaypointBehavior", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicGeographicMap")) end, "ClassOrInterfaceType:BasicGeographicMap")
 
 
 function AdvancedRTSGameLayer:initVisibility(rtsPlayerLayerInterface)
@@ -257,7 +293,7 @@ function AdvancedRTSGameLayer:initVisibility(rtsPlayerLayerInterface)
             self:setVisible(false)
         end
 end
-java_overload(AdvancedRTSGameLayer, "initVisibility", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSPlayerLayerInterface")) end)
+java_overload(AdvancedRTSGameLayer, "initVisibility", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSPlayerLayerInterface")) end, "ClassOrInterfaceType:RTSPlayerLayerInterface")
 
 
 -- throws Exception
@@ -266,7 +302,7 @@ function AdvancedRTSGameLayer:construct(rtsPlayerLayerInterface)
         self:initVisibility(rtsPlayerLayerInterface)
         BuildingEventHandler.getInstance():addListenerInterface(self:getWaypointBehavior():getWaypoint())
 end
-java_overload(AdvancedRTSGameLayer, "construct", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSPlayerLayerInterface")) end)
+java_overload(AdvancedRTSGameLayer, "construct", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSPlayerLayerInterface")) end, "ClassOrInterfaceType:RTSPlayerLayerInterface")
 
 
 -- throws Exception
@@ -279,49 +315,49 @@ function AdvancedRTSGameLayer:setDestroyed(destroyed)
             RTSLayerUtil.getInstance():destroyAndClear(self:getWaypointBehavior():getOwnedWaypointList())
         end
 end
-java_overload(AdvancedRTSGameLayer, "setDestroyed", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(AdvancedRTSGameLayer, "setDestroyed", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function AdvancedRTSGameLayer:getParentLayer()
         return self.parentLayer
 end
-java_overload(AdvancedRTSGameLayer, "getParentLayer", 0)
+java_overload(AdvancedRTSGameLayer, "getParentLayer", 0, nil, "")
 
 
 function AdvancedRTSGameLayer:setParentLayer(parentLayer)
         self.parentLayer = parentLayer
 end
-java_overload(AdvancedRTSGameLayer, "setParentLayer", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end)
+java_overload(AdvancedRTSGameLayer, "setParentLayer", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PathFindingLayerInterface")) end, "ClassOrInterfaceType:PathFindingLayerInterface")
 
 
 function AdvancedRTSGameLayer:getWaypointBehavior()
         return self.waypointBehaviorBase
 end
-java_overload(AdvancedRTSGameLayer, "getWaypointBehavior", 0)
+java_overload(AdvancedRTSGameLayer, "getWaypointBehavior", 0, nil, "")
 
 
 function AdvancedRTSGameLayer:setWaypointBehavior(unitWaypointHelper)
         self.waypointBehaviorBase = unitWaypointHelper
 end
-java_overload(AdvancedRTSGameLayer, "setWaypointBehavior", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "WaypointBehaviorBase")) end)
+java_overload(AdvancedRTSGameLayer, "setWaypointBehavior", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "WaypointBehaviorBase")) end, "ClassOrInterfaceType:WaypointBehaviorBase")
 
 
 function AdvancedRTSGameLayer:getWaypointLogHelper()
         return self.waypointLogHelperP
 end
-java_overload(AdvancedRTSGameLayer, "getWaypointLogHelper", 0)
+java_overload(AdvancedRTSGameLayer, "getWaypointLogHelper", 0, nil, "")
 
 
 function AdvancedRTSGameLayer:getWaypoint2LogHelper()
         return self.waypoint2LogHelperP
 end
-java_overload(AdvancedRTSGameLayer, "getWaypoint2LogHelper", 0)
+java_overload(AdvancedRTSGameLayer, "getWaypoint2LogHelper", 0, nil, "")
 
 
 function AdvancedRTSGameLayer:getWaypointRunnableLogHelper()
         return self.waypointRunnableLogHelperP
 end
-java_overload(AdvancedRTSGameLayer, "getWaypointRunnableLogHelper", 0)
+java_overload(AdvancedRTSGameLayer, "getWaypointRunnableLogHelper", 0, nil, "")
 
 
 function AdvancedRTSGameLayer:shouldAddWaypointFromBuilding()
@@ -333,7 +369,7 @@ function AdvancedRTSGameLayer:shouldAddWaypointFromBuilding()
         end
         return false
 end
-java_overload(AdvancedRTSGameLayer, "shouldAddWaypointFromBuilding", 0)
+java_overload(AdvancedRTSGameLayer, "shouldAddWaypointFromBuilding", 0, nil, "")
 
 
 function AdvancedRTSGameLayer:isWaypointListEmptyOrOnlyTargets()
@@ -342,7 +378,7 @@ function AdvancedRTSGameLayer:isWaypointListEmptyOrOnlyTargets()
         end
         return false
 end
-java_overload(AdvancedRTSGameLayer, "isWaypointListEmptyOrOnlyTargets", 0)
+java_overload(AdvancedRTSGameLayer, "isWaypointListEmptyOrOnlyTargets", 0, nil, "")
 
 
 -- throws Exception
@@ -417,7 +453,7 @@ function AdvancedRTSGameLayer:buildingChase(allbinaryLayer, cellPosition)
         end
         return false
 end
-java_overload(AdvancedRTSGameLayer, "buildingChase", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayer")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) end)
+java_overload(AdvancedRTSGameLayer, "buildingChase", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayer")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) end, "ClassOrInterfaceType:AllBinaryLayer,ClassOrInterfaceType:GeographicMapCellPosition")
 
 
 -- throws Exception
@@ -427,7 +463,7 @@ function AdvancedRTSGameLayer:getSurroundingGeographicMapCellPositionList()
         self.geographicMapCellPositionAreaBase:update(geographicMapInterface)
         return self.geographicMapCellPositionAreaBase:getSurroundingGeographicMapCellPositionList()
 end
-java_overload(AdvancedRTSGameLayer, "getSurroundingGeographicMapCellPositionList", 0)
+java_overload(AdvancedRTSGameLayer, "getSurroundingGeographicMapCellPositionList", 0, nil, "")
 
 
 function AdvancedRTSGameLayer:setSelected(selected)
@@ -444,7 +480,7 @@ function AdvancedRTSGameLayer:setSelected(selected)
             end
         end
 end
-java_overload(AdvancedRTSGameLayer, "setSelected", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(AdvancedRTSGameLayer, "setSelected", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function AdvancedRTSGameLayer:onDestroyed(destroyedEvent)
@@ -462,7 +498,7 @@ function AdvancedRTSGameLayer:onDestroyed(destroyedEvent)
             self.logUtil:put(self.commonStrings.EXCEPTION, self, "onDestroyed", e)
         end
 end
-java_overload(AdvancedRTSGameLayer, "onDestroyed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "DestroyedEvent")) end)
+java_overload(AdvancedRTSGameLayer, "onDestroyed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "DestroyedEvent")) end, "ClassOrInterfaceType:DestroyedEvent")
 
 return AdvancedRTSGameLayer
 

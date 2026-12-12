@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.ag.layer.hud.basic.PlayerGameNotificationHud"
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -98,6 +99,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -108,22 +111,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -135,20 +160,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -229,7 +265,7 @@ function PlayerGameNotificationHud:updateMeasurement(graphics)
             logUtil:put(commonStrings.EXCEPTION, self, commonStrings.UPDATE, e)
         end
 end
-java_overload(PlayerGameNotificationHud, "updateMeasurement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(PlayerGameNotificationHud, "updateMeasurement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function PlayerGameNotificationHud:getPoint(x, y)
@@ -238,7 +274,7 @@ function PlayerGameNotificationHud:getPoint(x, y)
         self.point:setY(y)
         return self.point
 end
-java_overload(PlayerGameNotificationHud, "getPoint", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(PlayerGameNotificationHud, "getPoint", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 function PlayerGameNotificationHud:add(string_, seconds, basicColor, permanent)
@@ -253,7 +289,7 @@ function PlayerGameNotificationHud:add(string_, seconds, basicColor, permanent)
             self.gameNotification:add(string_, seconds, basicColor)
         end
 end
-java_overload(PlayerGameNotificationHud, "add", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or type(java_a1) == "string") and (java_a2 == nil or math.type(java_a2) == "integer") and (java_a3 == nil or java_is(java_a3, "BasicColor")) and (java_a4 == nil or type(java_a4) == "boolean") end)
+java_overload(PlayerGameNotificationHud, "add", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or type(java_a1) == "string") and (java_a2 == nil or math.type(java_a2) == "integer") and (java_a3 == nil or java_is(java_a3, "BasicColor")) and (java_a4 == nil or type(java_a4) == "boolean") end, "ClassOrInterfaceType:String,ClassOrInterfaceType:Integer,ClassOrInterfaceType:BasicColor,ClassOrInterfaceType:Boolean")
 
 
 -- throws Exception
@@ -274,7 +310,7 @@ function PlayerGameNotificationHud:processTick()
             end
         end
 end
-java_overload(PlayerGameNotificationHud, "processTick", 0)
+java_overload(PlayerGameNotificationHud, "processTick", 0, nil, "")
 
 
 -- throws Exception
@@ -282,7 +318,7 @@ function PlayerGameNotificationHud:setAndRemove()
         self.string_ = self.gameNotification.stringList:removeAt(0)
         self.processor = self.setAndRemoveProcessor
 end
-java_overload(PlayerGameNotificationHud, "setAndRemove", 0)
+java_overload(PlayerGameNotificationHud, "setAndRemove", 0, nil, "")
 
 
 -- throws Exception
@@ -298,7 +334,7 @@ function PlayerGameNotificationHud:setAndRemoveProcess()
         self.timeDelayHelper.delay = iTime
         self:setBasicColorP(self.gameNotification.colorList:removeAt(0))
 end
-java_overload(PlayerGameNotificationHud, "setAndRemoveProcess", 0)
+java_overload(PlayerGameNotificationHud, "setAndRemoveProcess", 0, nil, "")
 
 
 -- throws Exception
@@ -307,7 +343,7 @@ function PlayerGameNotificationHud:setNextUnremoveable()
         self.string_ = self.permanentGameNotification.stringList.objectArray[index + 1]
         self.processor = self.nextUnremoveableProcessor
 end
-java_overload(PlayerGameNotificationHud, "setNextUnremoveable", 0)
+java_overload(PlayerGameNotificationHud, "setNextUnremoveable", 0, nil, "")
 
 
 -- throws Exception
@@ -321,21 +357,21 @@ function PlayerGameNotificationHud:setNextUnremoveableProcess()
         self:setBasicColorP(self.permanentGameNotification.colorList.objectArray[index + 1])
         self.circularIndexUtil:next()
 end
-java_overload(PlayerGameNotificationHud, "setNextUnremoveableProcess", 0)
+java_overload(PlayerGameNotificationHud, "setNextUnremoveableProcess", 0, nil, "")
 
 
 function PlayerGameNotificationHud:clear()
         self.gameNotification:clear()
         self.permanentGameNotification:clear()
 end
-java_overload(PlayerGameNotificationHud, "clear", 0)
+java_overload(PlayerGameNotificationHud, "clear", 0, nil, "")
 
 
 function PlayerGameNotificationHud:paint(graphics)
         self.myFontProcessor:process(graphics)
         java_super(GameNotificationHud, "paintString", 2)(self, graphics, self.string_)
 end
-java_overload(PlayerGameNotificationHud, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(PlayerGameNotificationHud, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 return PlayerGameNotificationHud
 

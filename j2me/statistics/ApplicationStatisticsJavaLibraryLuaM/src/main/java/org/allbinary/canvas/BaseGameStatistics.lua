@@ -18,9 +18,10 @@ package.loaded["org.allbinary.canvas.BaseGameStatistics"] = BaseGameStatistics
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -117,7 +118,7 @@ end
 function BaseGameStatistics:getRefreshRate()
         local elapsed = self.timeDelayHelper:getElapsed(self.gameTickTimeDelayHelper.startTime)
         if elapsed > 1 then
-            local time = (java_idiv(self.totalRefreshes, (((elapsed) // (1 << (self.DEFAULT_SCALE_FACTOR))))))
+            local time = ((java_int((java_idiv(self.totalRefreshes, (((elapsed) // (1 << (self.DEFAULT_SCALE_FACTOR))))))) + 0x8000 & 0xFFFF) - 0x8000)
             return time
         else
             return 0

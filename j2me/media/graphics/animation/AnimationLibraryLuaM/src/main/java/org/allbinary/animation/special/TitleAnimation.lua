@@ -18,9 +18,10 @@ package.loaded["org.allbinary.animation.special.TitleAnimation"] = TitleAnimatio
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -85,6 +86,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -95,22 +98,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -203,7 +228,7 @@ function TitleAnimation:nextFrame()
             indexedAnimationBehavior.loopIndex = indexedAnimationBehavior.loopIndex + 1
         end
 end
-java_overload(TitleAnimation, "nextFrame", 0)
+java_overload(TitleAnimation, "nextFrame", 0, nil, "")
 
 
 function TitleAnimation:isComplete()
@@ -214,30 +239,30 @@ function TitleAnimation:isComplete()
             return true
         end
 end
-java_overload(TitleAnimation, "isComplete", 0)
+java_overload(TitleAnimation, "isComplete", 0, nil, "")
 
 
 function TitleAnimation:setSequence(sequence)
 end
-java_overload(TitleAnimation, "setSequence", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and (java_a1.jt == nil or java_a1.jt == "I") and (java_a1[1] == nil or math.type(java_a1[1]) == "integer"))) end)
+java_overload(TitleAnimation, "setSequence", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and (java_a1.jt == nil or java_a1.jt == "I") and (java_a1[1] == nil or math.type(java_a1[1]) == "integer"))) end, "ArrayType:[INT:")
 
 
 function TitleAnimation:getSequence()
         return PrimitiveIntUtil.getArrayInstance()
 end
-java_overload(TitleAnimation, "getSequence", 0)
+java_overload(TitleAnimation, "getSequence", 0, nil, "")
 
 
 function TitleAnimation:getSize()
         return self.animationInterfaceArray[1]:getSize()
 end
-java_overload(TitleAnimation, "getSize", 0)
+java_overload(TitleAnimation, "getSize", 0, nil, "")
 
 
 function TitleAnimation:getFrame()
         return self.animationInterfaceArray[1]:getFrame()
 end
-java_overload(TitleAnimation, "getFrame", 0)
+java_overload(TitleAnimation, "getFrame", 0, nil, "")
 
 
 function TitleAnimation:setFrame(frame)
@@ -245,13 +270,13 @@ function TitleAnimation:setFrame(frame)
             self.animationInterfaceArray[index + 1]:setFrame(frame)
         end
 end
-java_overload(TitleAnimation, "setFrame", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(TitleAnimation, "setFrame", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function TitleAnimation:setLastFrame()
         self:setFrame(self:getSize() - 1)
 end
-java_overload(TitleAnimation, "setLastFrame", 0)
+java_overload(TitleAnimation, "setLastFrame", 0, nil, "")
 
 
 function TitleAnimation:reset()
@@ -259,7 +284,7 @@ function TitleAnimation:reset()
         local indexedAnimationBehavior = (self:getAnimationBehavior())
         indexedAnimationBehavior:reset()
 end
-java_overload(TitleAnimation, "reset", 0)
+java_overload(TitleAnimation, "reset", 0, nil, "")
 
 
 function TitleAnimation:previousFrame()
@@ -267,20 +292,20 @@ function TitleAnimation:previousFrame()
             self.animationInterfaceArray[index + 1]:previousFrame()
         end
 end
-java_overload(TitleAnimation, "previousFrame", 0)
+java_overload(TitleAnimation, "previousFrame", 0, nil, "")
 
 
 function TitleAnimation:paintFrameXY(graphics, frame, x, y)
         self:setFrame(frame)
         self:paintXY(graphics, x, y)
 end
-java_overload(TitleAnimation, "paintFrameXY", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and type(java_a3) == "number" and type(java_a4) == "number" end)
+java_overload(TitleAnimation, "paintFrameXY", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and type(java_a3) == "number" and type(java_a4) == "number" end, "ClassOrInterfaceType:Graphics,INT:,INT:,INT:")
 
 
 function TitleAnimation:paintXY(graphics, ax, ay)
         local x = 0
         if not rawequal(self.widthP, require("java.lang.Integer").MIN_VALUE) then
-            x = ((self.displayInfoSingleton:getLastWidth() - self.widthP) / 2)
+            x = (java_idiv((self.displayInfoSingleton:getLastWidth() - self.widthP), 2))
         end
         local deltaX = 0
         local deltaY = 0
@@ -293,7 +318,7 @@ function TitleAnimation:paintXY(graphics, ax, ay)
             self.animationInterfaceArray[index + 1]:paintXY(graphics, deltaX, deltaY)
         end
 end
-java_overload(TitleAnimation, "paintXY", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and type(java_a3) == "number" end)
+java_overload(TitleAnimation, "paintXY", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and type(java_a3) == "number" end, "ClassOrInterfaceType:Graphics,INT:,INT:")
 
 return TitleAnimation
 

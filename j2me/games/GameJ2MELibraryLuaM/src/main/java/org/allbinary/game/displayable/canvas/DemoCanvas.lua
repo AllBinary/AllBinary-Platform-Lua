@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.displayable.canvas.DemoCanvas"] = DemoCanvas
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -203,6 +204,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -213,22 +216,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -240,20 +265,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -359,7 +395,7 @@ end
 function DemoCanvas:onEvent(eventObject)
         ForcedLogUtil.log(EventStrings.getInstance().PERFORMANCE_MESSAGE, self)
 end
-java_overload(DemoCanvas, "onEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryEventObject")) end)
+java_overload(DemoCanvas, "onEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryEventObject")) end, "ClassOrInterfaceType:AllBinaryEventObject")
 
 
 function DemoCanvas:onDisplayChangeEvent(displayChangeEvent)
@@ -379,7 +415,7 @@ function DemoCanvas:onDisplayChangeEvent(displayChangeEvent)
             self.logUtil:put(self.commonStrings.EXCEPTION, self, self.canvasStrings.ON_DISPLAY_CHANGE_EVENT, e)
         end
 end
-java_overload(DemoCanvas, "onDisplayChangeEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "DisplayChangeEvent")) end)
+java_overload(DemoCanvas, "onDisplayChangeEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "DisplayChangeEvent")) end, "ClassOrInterfaceType:DisplayChangeEvent")
 
 
 function DemoCanvas:getCustomCommands()
@@ -417,7 +453,7 @@ function DemoCanvas:getCustomCommands()
             return commandArray
         end
 end
-java_overload(DemoCanvas, "getCustomCommands", 0)
+java_overload(DemoCanvas, "getCustomCommands", 0, nil, "")
 
 
 function DemoCanvas:initCommands(cmdListener)
@@ -430,26 +466,26 @@ function DemoCanvas:initCommands(cmdListener)
         CustomGameMenuUtil.add(self)
         self:setCommandListener(cmdListener)
 end
-java_overload(DemoCanvas, "initCommands", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CommandListener")) end)
+java_overload(DemoCanvas, "initCommands", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CommandListener")) end, "ClassOrInterfaceType:CommandListener")
 
 
 -- throws Exception
 function DemoCanvas:initPostPaint()
 end
-java_overload(DemoCanvas, "initPostPaint", 0)
+java_overload(DemoCanvas, "initPostPaint", 0, nil, "")
 
 
 -- throws Exception
 function DemoCanvas:mediaInit()
         AllBinaryMediaManager.init(EarlySoundsFactory.getInstance())
 end
-java_overload(DemoCanvas, "mediaInit", 0)
+java_overload(DemoCanvas, "mediaInit", 0, nil, "")
 
 
 function DemoCanvas:itemStateChanged(item)
         ForcedLogUtil.log(self.commonStrings.NOT_IMPLEMENTED, self)
 end
-java_overload(DemoCanvas, "itemStateChanged", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Item")) end)
+java_overload(DemoCanvas, "itemStateChanged", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Item")) end, "ClassOrInterfaceType:Item")
 
 
 -- throws Exception
@@ -470,57 +506,57 @@ function DemoCanvas:initMenu()
         end
         self:open()
 end
-java_overload(DemoCanvas, "initMenu", 0)
+java_overload(DemoCanvas, "initMenu", 0, nil, "")
 
 
 function DemoCanvas:open()
         BasicMotionGesturesHandler.getInstance():addListenerInterface(self:getMenuInputProcessor())
         GameKeyEventHandler.getInstance():addListener(self:getMenuInputProcessor())
 end
-java_overload(DemoCanvas, "open", 0)
+java_overload(DemoCanvas, "open", 0, nil, "")
 
 
 function DemoCanvas:close()
         BasicMotionGesturesHandler.getInstance():removeListener(self:getMenuInputProcessor())
         GameKeyEventHandler.getInstance():removeListener(self:getMenuInputProcessor())
 end
-java_overload(DemoCanvas, "close", 0)
+java_overload(DemoCanvas, "close", 0, nil, "")
 
 
 function DemoCanvas:getSourceId()
         return DemoCanvas.id
 end
-java_overload(DemoCanvas, "getSourceId", 0)
+java_overload(DemoCanvas, "getSourceId", 0, nil, "")
 
 
 function DemoCanvas:keyPressed(keyCode)
         self:keyPressedByDevice(keyCode, 0)
 end
-java_overload(DemoCanvas, "keyPressed", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(DemoCanvas, "keyPressed", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function DemoCanvas:keyReleased(keyCode)
         self:keyReleasedByDevice(keyCode, 0)
 end
-java_overload(DemoCanvas, "keyReleased", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(DemoCanvas, "keyReleased", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function DemoCanvas:keyRepeated(keyCode)
         self:keyRepeatedByDevice(keyCode, 0)
 end
-java_overload(DemoCanvas, "keyRepeated", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(DemoCanvas, "keyRepeated", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function DemoCanvas:keyPressedByDevice(keyCode, deviceId)
         self:addGameKeyEvent(keyCode, false)
 end
-java_overload(DemoCanvas, "keyPressedByDevice", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(DemoCanvas, "keyPressedByDevice", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 function DemoCanvas:keyReleasedByDevice(keyCode, deviceId)
         self:removeGameKeyEvent(keyCode, false)
 end
-java_overload(DemoCanvas, "keyReleasedByDevice", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(DemoCanvas, "keyReleasedByDevice", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 function DemoCanvas:keyRepeatedByDevice(keyCode, deviceId)
@@ -528,7 +564,7 @@ function DemoCanvas:keyRepeatedByDevice(keyCode, deviceId)
             self:addGameKeyEvent(keyCode, true)
         end
 end
-java_overload(DemoCanvas, "keyRepeatedByDevice", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(DemoCanvas, "keyRepeatedByDevice", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 function DemoCanvas:addGameKeyEvent(keyCode, repeated)
@@ -550,7 +586,7 @@ function DemoCanvas:addGameKeyEvent(keyCode, repeated)
             self.logUtil:put("Key Event Error", self, self.gameInputStrings.ADD_KEY_EVENT, e)
         end
 end
-java_overload(DemoCanvas, "addGameKeyEvent", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "boolean" end)
+java_overload(DemoCanvas, "addGameKeyEvent", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "boolean" end, "INT:,BOOLEAN:")
 
 
 function DemoCanvas:removeGameKeyEvent(keyCode, repeated)
@@ -569,7 +605,7 @@ function DemoCanvas:removeGameKeyEvent(keyCode, repeated)
             self.logUtil:put("Key Event Error", self, self.gameInputStrings.REMOVE_KEY_EVENT, e)
         end
 end
-java_overload(DemoCanvas, "removeGameKeyEvent", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "boolean" end)
+java_overload(DemoCanvas, "removeGameKeyEvent", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "boolean" end, "INT:,BOOLEAN:")
 
 
 function DemoCanvas:pause()
@@ -578,7 +614,7 @@ function DemoCanvas:pause()
         self.gameRunnable = NullWaitGameRunnable.getInstance()
         self.gameCanvas:pause()
 end
-java_overload(DemoCanvas, "pause", 0)
+java_overload(DemoCanvas, "pause", 0, nil, "")
 
 
 function DemoCanvas:unPause()
@@ -587,7 +623,7 @@ function DemoCanvas:unPause()
         self.gameRunnable = self.gameCanvas.gameRunnable
         self:setPaused(false)
 end
-java_overload(DemoCanvas, "unPause", 0)
+java_overload(DemoCanvas, "unPause", 0, nil, "")
 
 
 function DemoCanvas:isPausable()
@@ -597,21 +633,21 @@ function DemoCanvas:isPausable()
             return false
         end
 end
-java_overload(DemoCanvas, "isPausable", 0)
+java_overload(DemoCanvas, "isPausable", 0, nil, "")
 
 
 function DemoCanvas:isGameOver()
         self.logUtil:putF(tostring(StringMaker.new():append(self.commonStrings.NOT_IMPLEMENTED):append(" since not a game")), self, "isGameOver")
         return false
 end
-java_overload(DemoCanvas, "isGameOver", 0)
+java_overload(DemoCanvas, "isGameOver", 0, nil, "")
 
 
 -- throws Exception
 function DemoCanvas:setLoadStateHashtable(hashtable)
         self.logUtil:putF("Trying to continue a demo lol - only continue a game canvas not the demo", self, "setLoadStateHashtable")
 end
-java_overload(DemoCanvas, "setLoadStateHashtable", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "ABHashtable")) end)
+java_overload(DemoCanvas, "setLoadStateHashtable", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "ABHashtable")) end, "ClassOrInterfaceType:ABHashtable")
 
 
 -- throws Exception
@@ -619,7 +655,7 @@ function DemoCanvas:getLoadStateHashtable()
         self.logUtil:putF("Trying to continue a demo lol - only continue a game canvas not the demo", self, "getLoadStateHashtable")
         return self.stdUtil.NULL_TABLE
 end
-java_overload(DemoCanvas, "getLoadStateHashtable", 0)
+java_overload(DemoCanvas, "getLoadStateHashtable", 0, nil, "")
 
 
 -- throws Exception
@@ -627,12 +663,12 @@ function DemoCanvas:getCurrentStateHashtable()
         self.logUtil:putF("Trying to save the AI lol", self, "getCurrentStateHashtable")
         return self.stdUtil.NULL_TABLE
 end
-java_overload(DemoCanvas, "getCurrentStateHashtable", 0)
+java_overload(DemoCanvas, "getCurrentStateHashtable", 0, nil, "")
 
 
 function DemoCanvas:setHighScoreSubmitted(isNotUsed)
 end
-java_overload(DemoCanvas, "setHighScoreSubmitted", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(DemoCanvas, "setHighScoreSubmitted", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function DemoCanvas:paint(graphics)
@@ -644,20 +680,20 @@ function DemoCanvas:paint(graphics)
         self.fullscreenPaintable:paint(graphics)
         self.progressPaintable:paint(graphics)
 end
-java_overload(DemoCanvas, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(DemoCanvas, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function DemoCanvas:paintThreed(graphics)
         self.paintableInterface:paintThreed(graphics)
         self.paintedSpecialAnimationInterface:paintThreedXYZ(graphics, 0, 0, 0)
 end
-java_overload(DemoCanvas, "paintThreed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(DemoCanvas, "paintThreed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function DemoCanvas:processGameOver()
         self.logUtil:putF("Not Implemented since not a game", self, "setGameOver")
 end
-java_overload(DemoCanvas, "processGameOver", 0)
+java_overload(DemoCanvas, "processGameOver", 0, nil, "")
 
 
 function DemoCanvas:demoStateChange()
@@ -679,7 +715,7 @@ function DemoCanvas:demoStateChange()
         self:setState(newState)
         self:updateDemoState()
 end
-java_overload(DemoCanvas, "demoStateChange", 0)
+java_overload(DemoCanvas, "demoStateChange", 0, nil, "")
 
 
 function DemoCanvas:updateDemoState()
@@ -699,28 +735,28 @@ function DemoCanvas:updateDemoState()
         local gameAdState = self.gameAdStateFactory:getCurrentInstance()
         gameAdState:processPageAdState()
 end
-java_overload(DemoCanvas, "updateDemoState", 0)
+java_overload(DemoCanvas, "updateDemoState", 0, nil, "")
 
 
 -- throws Exception
 function DemoCanvas:getNextRandom()
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(DemoCanvas, "getNextRandom", 0)
+java_overload(DemoCanvas, "getNextRandom", 0, nil, "")
 
 
 -- throws Exception
 function DemoCanvas:createGameLayerManager(randomValue)
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(DemoCanvas, "createGameLayerManager", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(DemoCanvas, "createGameLayerManager", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 -- throws Exception
 function DemoCanvas:createRunnable(randomLevel)
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(DemoCanvas, "createRunnable", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(DemoCanvas, "createRunnable", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 -- throws Exception
@@ -735,7 +771,7 @@ function DemoCanvas:create()
         local gameInfo = self.gameCanvas:getLayerManager():getGameInfo()
         self:getHighScoresFactoryInterface():fetchHighScores(gameInfo, self.highScoresHelper)
 end
-java_overload(DemoCanvas, "create", 0)
+java_overload(DemoCanvas, "create", 0, nil, "")
 
 
 -- throws Exception
@@ -749,7 +785,7 @@ function DemoCanvas:start()
             self:setWait(self:getTempWait())
         end
 end
-java_overload(DemoCanvas, "start", 0)
+java_overload(DemoCanvas, "start", 0, nil, "")
 
 
 function DemoCanvas:preDemoProcess()
@@ -762,7 +798,7 @@ function DemoCanvas:preDemoProcess()
         end
         self.overlayPaintable:update()
 end
-java_overload(DemoCanvas, "preDemoProcess", 0)
+java_overload(DemoCanvas, "preDemoProcess", 0, nil, "")
 
 
 -- throws Exception
@@ -794,14 +830,14 @@ function DemoCanvas:process()
             end
         end
 end
-java_overload(DemoCanvas, "process", 0)
+java_overload(DemoCanvas, "process", 0, nil, "")
 
 
 -- throws Exception
 function DemoCanvas:startDemoGame()
         DemoCanvasProgressUtil.showProgress(self)
 end
-java_overload(DemoCanvas, "startDemoGame", 0)
+java_overload(DemoCanvas, "startDemoGame", 0, nil, "")
 
 
 -- throws Exception
@@ -812,7 +848,7 @@ function DemoCanvas:stopGameDemo()
         end
         ThreadUtil.getInstance():join(self.canvasThread)
 end
-java_overload(DemoCanvas, "stopGameDemo", 0)
+java_overload(DemoCanvas, "stopGameDemo", 0, nil, "")
 
 
 function DemoCanvas:showGamePaintable()
@@ -829,13 +865,13 @@ function DemoCanvas:showGamePaintable()
             self:setPaintableInterface(self:getDefaultPaintableInterface())
         end
 end
-java_overload(DemoCanvas, "showGamePaintable", 0)
+java_overload(DemoCanvas, "showGamePaintable", 0, nil, "")
 
 
 function DemoCanvas:isReadyForStateChange()
         return not (self.demoGameRunnable:isRunning()) and self.gameCanvas:isInitialized()
 end
-java_overload(DemoCanvas, "isReadyForStateChange", 0)
+java_overload(DemoCanvas, "isReadyForStateChange", 0, nil, "")
 
 
 -- throws Exception
@@ -850,7 +886,7 @@ function DemoCanvas:processGame()
             self:process()
         end
 end
-java_overload(DemoCanvas, "processGame", 0)
+java_overload(DemoCanvas, "processGame", 0, nil, "")
 
 
 function DemoCanvas:run()
@@ -899,7 +935,7 @@ function DemoCanvas:run()
         end
         self.logUtil:putF(self.commonStrings.END_RUNNABLE, self, self.commonStrings.RUN)
 end
-java_overload(DemoCanvas, "run", 0)
+java_overload(DemoCanvas, "run", 0, nil, "")
 
 
 -- throws Exception
@@ -909,7 +945,7 @@ function DemoCanvas:runCanvasLoop()
         end
         self:end_()
 end
-java_overload(DemoCanvas, "runCanvasLoop", 0)
+java_overload(DemoCanvas, "runCanvasLoop", 0, nil, "")
 
 
 -- throws Exception
@@ -918,7 +954,7 @@ function DemoCanvas:run3()
         self:processGame()
         self:processLoopSleep()
 end
-java_overload(DemoCanvas, "run3", 0)
+java_overload(DemoCanvas, "run3", 0, nil, "")
 
 
 function DemoCanvas:setRunning(running)
@@ -941,7 +977,7 @@ function DemoCanvas:setRunning(running)
             self.logUtil:put(self.commonStrings.EXCEPTION, self, self.SET_RUNNING, e)
         end
 end
-java_overload(DemoCanvas, "setRunning", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(DemoCanvas, "setRunning", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 -- throws Exception
@@ -958,24 +994,24 @@ function DemoCanvas:end_()
         DisplayChangeEventHandler.getInstance():removeListener(self)
         self:stopGameDemo()
 end
-java_overload(DemoCanvas, "end_", 0)
+java_overload(DemoCanvas, "end_", 0, nil, "")
 
 
 function DemoCanvas:setGameState(gameState)
 end
-java_overload(DemoCanvas, "setGameState", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GameState")) end)
+java_overload(DemoCanvas, "setGameState", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GameState")) end, "ClassOrInterfaceType:GameState")
 
 
 function DemoCanvas:getGameState()
         return self.gameStateFactory.PLAYING_GAME_STATE
 end
-java_overload(DemoCanvas, "getGameState", 0)
+java_overload(DemoCanvas, "getGameState", 0, nil, "")
 
 
 function DemoCanvas:getGameCanvasRunnableInterface()
         return self.gameCanvas
 end
-java_overload(DemoCanvas, "getGameCanvasRunnableInterface", 0)
+java_overload(DemoCanvas, "getGameCanvasRunnableInterface", 0, nil, "")
 
 
 function DemoCanvas:isDemoLoading()
@@ -987,141 +1023,141 @@ function DemoCanvas:isDemoLoading()
         end
         return true
 end
-java_overload(DemoCanvas, "isDemoLoading", 0)
+java_overload(DemoCanvas, "isDemoLoading", 0, nil, "")
 
 
 function DemoCanvas:getState()
         return self.state
 end
-java_overload(DemoCanvas, "getState", 0)
+java_overload(DemoCanvas, "getState", 0, nil, "")
 
 
 function DemoCanvas:setState(state)
         self.state = state
 end
-java_overload(DemoCanvas, "setState", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(DemoCanvas, "setState", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function DemoCanvas:isHighScoreSubmitted()
         self.logUtil:putF("Wow the AI got a high score!", self, "isHighScoreSubmitted")
         return false
 end
-java_overload(DemoCanvas, "isHighScoreSubmitted", 0)
+java_overload(DemoCanvas, "isHighScoreSubmitted", 0, nil, "")
 
 
 function DemoCanvas:getRealHighScoresPaintable()
         return self.realHighScoresPaintable
 end
-java_overload(DemoCanvas, "getRealHighScoresPaintable", 0)
+java_overload(DemoCanvas, "getRealHighScoresPaintable", 0, nil, "")
 
 
 function DemoCanvas:setSpecialAnimationInterface(specialAnimationInterface)
         specialAnimationInterface:setFrame(0)
         self.specialAnimationInterface = specialAnimationInterface
 end
-java_overload(DemoCanvas, "setSpecialAnimationInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "SpecialAnimation")) end)
+java_overload(DemoCanvas, "setSpecialAnimationInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "SpecialAnimation")) end, "ClassOrInterfaceType:SpecialAnimation")
 
 
 function DemoCanvas:getSpecialAnimationInterface()
         return self.specialAnimationInterface
 end
-java_overload(DemoCanvas, "getSpecialAnimationInterface", 0)
+java_overload(DemoCanvas, "getSpecialAnimationInterface", 0, nil, "")
 
 
 function DemoCanvas:setPaintableInterface(paintableInterface)
         self.paintableInterface = paintableInterface
 end
-java_overload(DemoCanvas, "setPaintableInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PaintableInterface")) end)
+java_overload(DemoCanvas, "setPaintableInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PaintableInterface")) end, "ClassOrInterfaceType:PaintableInterface")
 
 
 function DemoCanvas:getPaintableInterface()
         return self.paintableInterface
 end
-java_overload(DemoCanvas, "getPaintableInterface", 0)
+java_overload(DemoCanvas, "getPaintableInterface", 0, nil, "")
 
 
 function DemoCanvas:setDefaultPaintableInterface(defaultPaintableInterface)
         self.defaultPaintableInterface = defaultPaintableInterface
 end
-java_overload(DemoCanvas, "setDefaultPaintableInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Paintable")) end)
+java_overload(DemoCanvas, "setDefaultPaintableInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Paintable")) end, "ClassOrInterfaceType:Paintable")
 
 
 function DemoCanvas:getDefaultPaintableInterface()
         return self.defaultPaintableInterface
 end
-java_overload(DemoCanvas, "getDefaultPaintableInterface", 0)
+java_overload(DemoCanvas, "getDefaultPaintableInterface", 0, nil, "")
 
 
 function DemoCanvas:getHighScoresFactoryInterface()
         return self.highScoresFactoryInterface
 end
-java_overload(DemoCanvas, "getHighScoresFactoryInterface", 0)
+java_overload(DemoCanvas, "getHighScoresFactoryInterface", 0, nil, "")
 
 
 function DemoCanvas:setMenuInputProcessor(menuInputProcessor)
         self.menuInputProcessor = menuInputProcessor
 end
-java_overload(DemoCanvas, "setMenuInputProcessor", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicMenuInputProcessor")) end)
+java_overload(DemoCanvas, "setMenuInputProcessor", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicMenuInputProcessor")) end, "ClassOrInterfaceType:BasicMenuInputProcessor")
 
 
 function DemoCanvas:getMenuInputProcessor()
         return self.menuInputProcessor
 end
-java_overload(DemoCanvas, "getMenuInputProcessor", 0)
+java_overload(DemoCanvas, "getMenuInputProcessor", 0, nil, "")
 
 
 function DemoCanvas:getMenuForm()
         return self.menuForm
 end
-java_overload(DemoCanvas, "getMenuForm", 0)
+java_overload(DemoCanvas, "getMenuForm", 0, nil, "")
 
 
 function DemoCanvas:setMenuForm(menuForm)
         self.menuForm = menuForm
 end
-java_overload(DemoCanvas, "setMenuForm", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "ScrollSelectionForm")) end)
+java_overload(DemoCanvas, "setMenuForm", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "ScrollSelectionForm")) end, "ClassOrInterfaceType:ScrollSelectionForm")
 
 
 function DemoCanvas:isInitialized()
         return self.initialized
 end
-java_overload(DemoCanvas, "isInitialized", 0)
+java_overload(DemoCanvas, "isInitialized", 0, nil, "")
 
 
 function DemoCanvas:getOverlayPaintable()
         return self.overlayPaintable
 end
-java_overload(DemoCanvas, "getOverlayPaintable", 0)
+java_overload(DemoCanvas, "getOverlayPaintable", 0, nil, "")
 
 
 function DemoCanvas:setBasicGameDemoPaintable(basicGameDemoPaintable)
         self.basicGameDemoPaintable = basicGameDemoPaintable
 end
-java_overload(DemoCanvas, "setBasicGameDemoPaintable", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "StatePaintable")) end)
+java_overload(DemoCanvas, "setBasicGameDemoPaintable", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "StatePaintable")) end, "ClassOrInterfaceType:StatePaintable")
 
 
 function DemoCanvas:getBasicGameDemoPaintable()
         return self.basicGameDemoPaintable
 end
-java_overload(DemoCanvas, "getBasicGameDemoPaintable", 0)
+java_overload(DemoCanvas, "getBasicGameDemoPaintable", 0, nil, "")
 
 
 function DemoCanvas:setTempWait(tempWait)
         self.tempWait = tempWait
 end
-java_overload(DemoCanvas, "setTempWait", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(DemoCanvas, "setTempWait", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function DemoCanvas:getTempWait()
         return self.tempWait
 end
-java_overload(DemoCanvas, "getTempWait", 0)
+java_overload(DemoCanvas, "getTempWait", 0, nil, "")
 
 
 function DemoCanvas:isSingleThread()
         return OpenGLFeatureUtil.getInstance():isAnyThreed() or SWTUtil.isSWT
 end
-java_overload(DemoCanvas, "isSingleThread", 0)
+java_overload(DemoCanvas, "isSingleThread", 0, nil, "")
 
 
 function DemoCanvas:isRunningInAnotherThread()
@@ -1133,31 +1169,31 @@ function DemoCanvas:isRunningInAnotherThread()
             return self:isRunning()
         end
 end
-java_overload(DemoCanvas, "isRunningInAnotherThread", 0)
+java_overload(DemoCanvas, "isRunningInAnotherThread", 0, nil, "")
 
 
 function DemoCanvas:getGameInitializationInterfaceFactoryInterface()
         return self.gameInitializationInterfaceFactoryInterface
 end
-java_overload(DemoCanvas, "getGameInitializationInterfaceFactoryInterface", 0)
+java_overload(DemoCanvas, "getGameInitializationInterfaceFactoryInterface", 0, nil, "")
 
 
 function DemoCanvas:getType()
         return DemoCanvas.TYPE
 end
-java_overload(DemoCanvas, "getType", 0)
+java_overload(DemoCanvas, "getType", 0, nil, "")
 
 
 function DemoCanvas:getTitle()
         return java_super(RunnableCanvas, "getTitle", 0)(self)
 end
-java_overload(DemoCanvas, "getTitle", 0)
+java_overload(DemoCanvas, "getTitle", 0, nil, "")
 
 
 function DemoCanvas:isPaused()
         return java_super(RunnableCanvas, "isPaused", 0)(self)
 end
-java_overload(DemoCanvas, "isPaused", 0)
+java_overload(DemoCanvas, "isPaused", 0, nil, "")
 
 DemoCanvas.id = 0
 DemoCanvas.BOT_GAME_STATS = "Bot Game Statistics: "

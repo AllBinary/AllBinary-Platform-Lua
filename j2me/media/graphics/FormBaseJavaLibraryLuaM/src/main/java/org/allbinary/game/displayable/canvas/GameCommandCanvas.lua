@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.displayable.canvas.GameCommandCanvas"] = Game
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -143,6 +144,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -153,22 +156,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -275,20 +300,20 @@ function GameCommandCanvas:updateMeasurement(graphics)
         end
         self.myFontProcessor = MyFontProcessor.getInstance()
 end
-java_overload(GameCommandCanvas, "updateMeasurement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(GameCommandCanvas, "updateMeasurement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function GameCommandCanvas:onEvent(eventObject)
         ForcedLogUtil.log(EventStrings.getInstance().PERFORMANCE_MESSAGE, self)
 end
-java_overload(GameCommandCanvas, "onEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryEventObject")) end)
+java_overload(GameCommandCanvas, "onEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryEventObject")) end, "ClassOrInterfaceType:AllBinaryEventObject")
 
 
 function GameCommandCanvas:onDisplayChangeEvent(displayChangeEvent)
         self.logUtil:putF(tostring(StringMaker.new():append(self.commonStrings.START):append(tostring(DisplayInfoSingleton.getInstance()))), self, self.canvasStrings.ON_DISPLAY_CHANGE_EVENT)
         self.myFontProcessor = self.updateMyFontProcessor
 end
-java_overload(GameCommandCanvas, "onDisplayChangeEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "DisplayChangeEvent")) end)
+java_overload(GameCommandCanvas, "onDisplayChangeEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "DisplayChangeEvent")) end, "ClassOrInterfaceType:DisplayChangeEvent")
 
 
 function GameCommandCanvas:initCommands(cmdListener)
@@ -296,7 +321,7 @@ function GameCommandCanvas:initCommands(cmdListener)
         self:addCommand(GameCommandsFactory.getInstance().CLOSE_AND_SHOW_GAME_CANVAS)
         self:setCommandListener(cmdListener)
 end
-java_overload(GameCommandCanvas, "initCommands", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CommandListener")) end)
+java_overload(GameCommandCanvas, "initCommands", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CommandListener")) end, "ClassOrInterfaceType:CommandListener")
 
 
 -- throws Exception
@@ -309,7 +334,7 @@ function GameCommandCanvas:initMenu()
         end
         self.repaintBehavior:onChangeRepaint(self)
 end
-java_overload(GameCommandCanvas, "initMenu", 0)
+java_overload(GameCommandCanvas, "initMenu", 0, nil, "")
 
 
 -- throws Exception
@@ -318,17 +343,17 @@ function GameCommandCanvas:createForm()
         local rectangle = self:createRectangle((items.n or #items))
         return CommandCurrentSelectionFormFactory.getInstance(StringUtil.getInstance().EMPTY_STRING, items, rectangle, FormTypeFactory.getInstance().VERTICAL_CENTER_FORM, 15, false, self.backgroundBasicColor, self.foregroundBasicColor)
 end
-java_overload(GameCommandCanvas, "createForm", 0)
+java_overload(GameCommandCanvas, "createForm", 0, nil, "")
 
 
 function GameCommandCanvas:createRectangle(size)
         local height = size * self.fontHeight
-        local startY = (self.displayInfo:getLastHeight() * 2 / 3) - height
+        local startY = (java_idiv(self.displayInfo:getLastHeight() * 2, 3)) - height
         local pointFactory = PointFactory.getInstance()
         local rectangle = Rectangle.new(pointFactory:createXY(30, startY), self.displayInfo:getLastWidth() - 30, startY)
         return rectangle
 end
-java_overload(GameCommandCanvas, "createRectangle", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(GameCommandCanvas, "createRectangle", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function GameCommandCanvas:open()
@@ -337,7 +362,7 @@ function GameCommandCanvas:open()
         GameKeyEventHandler.getInstance():addListener(self:getMenuInputProcessor())
         DisplayChangeEventHandler.getInstance():addListenerInterface(self)
 end
-java_overload(GameCommandCanvas, "open", 0)
+java_overload(GameCommandCanvas, "open", 0, nil, "")
 
 
 -- throws Exception
@@ -347,51 +372,51 @@ function GameCommandCanvas:close()
         GameKeyEventHandler.getInstance():removeListener(self:getMenuInputProcessor())
         DisplayChangeEventHandler.getInstance():removeListener(self)
 end
-java_overload(GameCommandCanvas, "close", 0)
+java_overload(GameCommandCanvas, "close", 0, nil, "")
 
 
 -- throws Exception
 function GameCommandCanvas:update()
         self.repaintProcessor:process()
 end
-java_overload(GameCommandCanvas, "update", 0)
+java_overload(GameCommandCanvas, "update", 0, nil, "")
 
 
 function GameCommandCanvas:getSourceId()
         return GameCommandCanvas.id
 end
-java_overload(GameCommandCanvas, "getSourceId", 0)
+java_overload(GameCommandCanvas, "getSourceId", 0, nil, "")
 
 
 function GameCommandCanvas:keyPressed(keyCode)
         self:keyPressedByDevice(keyCode, 0)
 end
-java_overload(GameCommandCanvas, "keyPressed", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(GameCommandCanvas, "keyPressed", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function GameCommandCanvas:keyReleased(keyCode)
         self:keyReleasedByDevice(keyCode, 0)
 end
-java_overload(GameCommandCanvas, "keyReleased", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(GameCommandCanvas, "keyReleased", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function GameCommandCanvas:keyRepeated(keyCode)
         self:keyRepeatedByDevice(keyCode, 0)
 end
-java_overload(GameCommandCanvas, "keyRepeated", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(GameCommandCanvas, "keyRepeated", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function GameCommandCanvas:keyPressedByDevice(keyCode, deviceId)
         self.logUtil:putF(tostring(StringMaker.new():append(CommonSeps.getInstance().SPACE):appendint(keyCode)), self, self.gameInputStrings.KEY_PRESSED)
         self:addGameKeyEvent(keyCode, 0, false)
 end
-java_overload(GameCommandCanvas, "keyPressedByDevice", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(GameCommandCanvas, "keyPressedByDevice", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 function GameCommandCanvas:keyReleasedByDevice(keyCode, deviceId)
         self:removeGameKeyEvent(keyCode, deviceId, false)
 end
-java_overload(GameCommandCanvas, "keyReleasedByDevice", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(GameCommandCanvas, "keyReleasedByDevice", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 function GameCommandCanvas:keyRepeatedByDevice(keyCode, deviceId)
@@ -399,7 +424,7 @@ function GameCommandCanvas:keyRepeatedByDevice(keyCode, deviceId)
             self:addGameKeyEvent(keyCode, deviceId, true)
         end
 end
-java_overload(GameCommandCanvas, "keyRepeatedByDevice", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(GameCommandCanvas, "keyRepeatedByDevice", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 function GameCommandCanvas:addGameKeyEvent(keyCode, deviceId, repeated)
@@ -419,7 +444,7 @@ function GameCommandCanvas:addGameKeyEvent(keyCode, deviceId, repeated)
             self.logUtil:put("Key Event Error", self, self.gameInputStrings.ADD_KEY_EVENT, e)
         end
 end
-java_overload(GameCommandCanvas, "addGameKeyEvent", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "boolean" end)
+java_overload(GameCommandCanvas, "addGameKeyEvent", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "boolean" end, "INT:,INT:,BOOLEAN:")
 
 
 function GameCommandCanvas:removeGameKeyEvent(keyCode, deviceId, repeated)
@@ -439,7 +464,7 @@ function GameCommandCanvas:removeGameKeyEvent(keyCode, deviceId, repeated)
             self.logUtil:put("Key Event Error", self, self.gameInputStrings.REMOVE_KEY_EVENT, e)
         end
 end
-java_overload(GameCommandCanvas, "removeGameKeyEvent", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "boolean" end)
+java_overload(GameCommandCanvas, "removeGameKeyEvent", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "boolean" end, "INT:,INT:,BOOLEAN:")
 
 
 function GameCommandCanvas:paint(graphics)
@@ -447,19 +472,19 @@ function GameCommandCanvas:paint(graphics)
         self.menuPaintable:paint(graphics)
         self.repaintBehavior:repaint(self)
 end
-java_overload(GameCommandCanvas, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(GameCommandCanvas, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function GameCommandCanvas:setMenuInputProcessor(menuInputProcessor)
         self.menuInputProcessor = menuInputProcessor
 end
-java_overload(GameCommandCanvas, "setMenuInputProcessor", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicMenuInputProcessor")) end)
+java_overload(GameCommandCanvas, "setMenuInputProcessor", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicMenuInputProcessor")) end, "ClassOrInterfaceType:BasicMenuInputProcessor")
 
 
 function GameCommandCanvas:getMenuInputProcessor()
         return self.menuInputProcessor
 end
-java_overload(GameCommandCanvas, "getMenuInputProcessor", 0)
+java_overload(GameCommandCanvas, "getMenuInputProcessor", 0, nil, "")
 
 GameCommandCanvas.id = 0
 

@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.ag.ai.DiveAndDirectionalTrackingAI"] = DiveAn
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -106,6 +107,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -116,22 +119,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -143,20 +168,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -240,7 +276,7 @@ function DiveAndDirectionalTrackingAI:processAI(allBinaryLayerManager)
         end
         self.list:clear()
 end
-java_overload(DiveAndDirectionalTrackingAI, "processAI", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(DiveAndDirectionalTrackingAI, "processAI", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 function DiveAndDirectionalTrackingAI:init()
@@ -248,7 +284,7 @@ function DiveAndDirectionalTrackingAI:init()
         self.directionOfTarget = DirectionFactory.getInstance().NOT_BORDERED_WITH
         TrackingEventHandler.getInstance():addListenerInterface(self)
 end
-java_overload(DiveAndDirectionalTrackingAI, "init", 0)
+java_overload(DiveAndDirectionalTrackingAI, "init", 0, nil, "")
 
 
 -- throws Exception
@@ -296,7 +332,7 @@ function DiveAndDirectionalTrackingAI:target(allBinaryLayerManager)
             end
         end
 end
-java_overload(DiveAndDirectionalTrackingAI, "target", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(DiveAndDirectionalTrackingAI, "target", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 -- throws Exception
@@ -312,7 +348,7 @@ function DiveAndDirectionalTrackingAI:verticalTargeting(x)
             self:setDive()
         end
 end
-java_overload(DiveAndDirectionalTrackingAI, "verticalTargeting", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(DiveAndDirectionalTrackingAI, "verticalTargeting", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 -- throws Exception
@@ -328,7 +364,7 @@ function DiveAndDirectionalTrackingAI:horizontalTargeting(y)
             self:setDive()
         end
 end
-java_overload(DiveAndDirectionalTrackingAI, "horizontalTargeting", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(DiveAndDirectionalTrackingAI, "horizontalTargeting", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function DiveAndDirectionalTrackingAI:setDive()
@@ -336,7 +372,7 @@ function DiveAndDirectionalTrackingAI:setDive()
         self.velocityInterface:zero()
         TrackingEventHandler.getInstance():removeListener(self)
 end
-java_overload(DiveAndDirectionalTrackingAI, "setDive", 0)
+java_overload(DiveAndDirectionalTrackingAI, "setDive", 0, nil, "")
 
 
 -- throws Exception
@@ -345,7 +381,7 @@ function DiveAndDirectionalTrackingAI:moveRight()
         self.directionalInterface:setFrameByDirection(self.lastDirection)
         self.aiVistor:visit(self)
 end
-java_overload(DiveAndDirectionalTrackingAI, "moveRight", 0)
+java_overload(DiveAndDirectionalTrackingAI, "moveRight", 0, nil, "")
 
 
 -- throws Exception
@@ -354,7 +390,7 @@ function DiveAndDirectionalTrackingAI:moveLeft()
         self.directionalInterface:setFrameByDirection(self.lastDirection)
         self.aiVistor:visit(self)
 end
-java_overload(DiveAndDirectionalTrackingAI, "moveLeft", 0)
+java_overload(DiveAndDirectionalTrackingAI, "moveLeft", 0, nil, "")
 
 
 -- throws Exception
@@ -363,7 +399,7 @@ function DiveAndDirectionalTrackingAI:moveDown()
         self.directionalInterface:setFrameByDirection(self.lastDirection)
         self.aiVistor:visit(self)
 end
-java_overload(DiveAndDirectionalTrackingAI, "moveDown", 0)
+java_overload(DiveAndDirectionalTrackingAI, "moveDown", 0, nil, "")
 
 
 -- throws Exception
@@ -372,7 +408,7 @@ function DiveAndDirectionalTrackingAI:moveUp()
         self.directionalInterface:setFrameByDirection(self.lastDirection)
         self.aiVistor:visit(self)
 end
-java_overload(DiveAndDirectionalTrackingAI, "moveUp", 0)
+java_overload(DiveAndDirectionalTrackingAI, "moveUp", 0, nil, "")
 
 
 -- throws Exception
@@ -380,14 +416,14 @@ function DiveAndDirectionalTrackingAI:dive()
         self.directionalInterface:setFrameByDirection(self.directionOfTarget)
         self.aiVistor:visit(self)
 end
-java_overload(DiveAndDirectionalTrackingAI, "dive", 0)
+java_overload(DiveAndDirectionalTrackingAI, "dive", 0, nil, "")
 
 
 -- throws Exception
 function DiveAndDirectionalTrackingAI:attack()
         java_super(BasicAI, "processKeyAI", 1)(self, Canvas.KEY_NUM1)
 end
-java_overload(DiveAndDirectionalTrackingAI, "attack", 0)
+java_overload(DiveAndDirectionalTrackingAI, "attack", 0, nil, "")
 
 
 -- throws Exception
@@ -397,7 +433,7 @@ function DiveAndDirectionalTrackingAI:drop()
             self.aiVistor:visit(self)
         end
 end
-java_overload(DiveAndDirectionalTrackingAI, "drop", 0)
+java_overload(DiveAndDirectionalTrackingAI, "drop", 0, nil, "")
 
 
 function DiveAndDirectionalTrackingAI:isBeyondTarget()
@@ -429,19 +465,19 @@ function DiveAndDirectionalTrackingAI:isBeyondTarget()
             return false
         end
 end
-java_overload(DiveAndDirectionalTrackingAI, "isBeyondTarget", 0)
+java_overload(DiveAndDirectionalTrackingAI, "isBeyondTarget", 0, nil, "")
 
 
 function DiveAndDirectionalTrackingAI:onEvent(eventObject)
         ForcedLogUtil.log(EventStrings.getInstance().PERFORMANCE_MESSAGE, self)
 end
-java_overload(DiveAndDirectionalTrackingAI, "onEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryEventObject")) end)
+java_overload(DiveAndDirectionalTrackingAI, "onEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryEventObject")) end, "ClassOrInterfaceType:AllBinaryEventObject")
 
 
 function DiveAndDirectionalTrackingAI:onMovement(trackingEvent)
         self.list:add(trackingEvent)
 end
-java_overload(DiveAndDirectionalTrackingAI, "onMovement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "TrackingEvent")) end)
+java_overload(DiveAndDirectionalTrackingAI, "onMovement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "TrackingEvent")) end, "ClassOrInterfaceType:TrackingEvent")
 
 
 function DiveAndDirectionalTrackingAI:onDestroyed(destroyedEvent)
@@ -450,7 +486,7 @@ function DiveAndDirectionalTrackingAI:onDestroyed(destroyedEvent)
             DestroyedEventHandler.getInstance():removeListener(self)
         end
 end
-java_overload(DiveAndDirectionalTrackingAI, "onDestroyed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "DestroyedEvent")) end)
+java_overload(DiveAndDirectionalTrackingAI, "onDestroyed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "DestroyedEvent")) end, "ClassOrInterfaceType:DestroyedEvent")
 
 
 function DiveAndDirectionalTrackingAI:setLastDirection(lastDirection)
@@ -460,7 +496,7 @@ function DiveAndDirectionalTrackingAI:setLastDirection(lastDirection)
             java_super(BasicAI, "setLastKey", 1)(self, self.directionToKeyMap[value + 1])
         end
 end
-java_overload(DiveAndDirectionalTrackingAI, "setLastDirection", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Direction")) end)
+java_overload(DiveAndDirectionalTrackingAI, "setLastDirection", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Direction")) end, "ClassOrInterfaceType:Direction")
 
 
 function DiveAndDirectionalTrackingAI:setLastKey(lastKey)
@@ -475,13 +511,13 @@ function DiveAndDirectionalTrackingAI:setLastKey(lastKey)
             self.lastDirection = DirectionFactory.getInstance().RIGHT
         end
 end
-java_overload(DiveAndDirectionalTrackingAI, "setLastKey", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(DiveAndDirectionalTrackingAI, "setLastKey", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function DiveAndDirectionalTrackingAI:getLastDirection()
         return self.lastDirection
 end
-java_overload(DiveAndDirectionalTrackingAI, "getLastDirection", 0)
+java_overload(DiveAndDirectionalTrackingAI, "getLastDirection", 0, nil, "")
 
 
 function DiveAndDirectionalTrackingAI:toString()
@@ -491,7 +527,7 @@ function DiveAndDirectionalTrackingAI:toString()
         stringBuffer:append(StringUtil.getInstance():toString(self:getLastDirection()))
         return tostring(stringBuffer)
 end
-java_overload(DiveAndDirectionalTrackingAI, "toString", 0)
+java_overload(DiveAndDirectionalTrackingAI, "toString", 0, nil, "")
 DiveAndDirectionalTrackingAI.__tostring = function(self) return self:toString() end
 
 return DiveAndDirectionalTrackingAI

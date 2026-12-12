@@ -18,9 +18,10 @@ package.loaded["org.allbinary.media.audio.NullClip"] = NullClip
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -29,22 +30,24 @@ local function java_real(class)
 end
 
 -- local IOException = require("java.io.IOException")
--- local AudioFormat = require("javax.sound.sampled.AudioFormat")
--- local AudioInputStream = require("javax.sound.sampled.AudioInputStream")
--- local BooleanControl = require("javax.sound.sampled.BooleanControl")
--- local Clip = require("javax.sound.sampled.Clip")
--- local Control = require("javax.sound.sampled.Control")
--- local Type = require("javax.sound.sampled.Control.Type")
--- local Info = require("javax.sound.sampled.DataLine.Info")
--- local LineListener = require("javax.sound.sampled.LineListener")
--- local LineUnavailableException = require("javax.sound.sampled.LineUnavailableException")
+local AudioFormat = java_lazy("javax.sound.sampled.AudioFormat")
+local AudioInputStream = java_lazy("javax.sound.sampled.AudioInputStream")
+local BooleanControl = java_lazy("javax.sound.sampled.BooleanControl")
+local Clip = java_lazy("javax.sound.sampled.Clip")
+local Control = java_lazy("javax.sound.sampled.Control")
+local Type = java_lazy("javax.sound.sampled.Control.Type")
+local Info = java_lazy("javax.sound.sampled.DataLine.Info")
+local LineListener = java_lazy("javax.sound.sampled.LineListener")
+local LineUnavailableException = java_lazy("javax.sound.sampled.LineUnavailableException")
 local NullAudioFormat = java_lazy("org.allbinary.media.audio.NullAudioFormat")
 local NullJ2SEControl = java_lazy("org.allbinary.media.audio.NullJ2SEControl")
 
 local function java_new_array(default, size, ...)
     local array = {n = size}
-    for index = 1, size do
-        if select("#", ...) > 0 then array[index] = java_new_array(default, ...) else array[index] = default end
+    if select("#", ...) > 0 then
+        for index = 1, size do array[index] = java_new_array(default, ...) end
+    else
+        for index = 1, size do array[index] = default end
     end
     return array
 end

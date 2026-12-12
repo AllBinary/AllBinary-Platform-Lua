@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.midlet.GameMidlet"] = GameMidlet
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -141,7 +142,7 @@ local function java_instanceof(object, class)
     while metatable do
         if metatable == class then return true end
         local parent = getmetatable(metatable)
-        metatable = parent and parent.__index
+        metatable = parent and java_real(parent.__index)
     end
     return false
 end
@@ -192,6 +193,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -202,22 +205,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -229,20 +254,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -326,33 +362,33 @@ end
 
 function GameMidlet:init()
 end
-java_overload(GameMidlet, "init", 0)
+java_overload(GameMidlet, "init", 0, nil, "")
 
 
 -- throws Exception
 function GameMidlet:setDemo()
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(GameMidlet, "setDemo", 0)
+java_overload(GameMidlet, "setDemo", 0, nil, "")
 
 
 -- throws Exception
 function GameMidlet:createGame()
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(GameMidlet, "createGame", 0)
+java_overload(GameMidlet, "createGame", 0, nil, "")
 
 
 -- throws Exception
 function GameMidlet:mediaShutdown()
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(GameMidlet, "mediaShutdown", 0)
+java_overload(GameMidlet, "mediaShutdown", 0, nil, "")
 
 
 function GameMidlet:stopAll()
 end
-java_overload(GameMidlet, "stopAll", 0)
+java_overload(GameMidlet, "stopAll", 0, nil, "")
 
 
 function GameMidlet:pauseApp()
@@ -360,7 +396,7 @@ function GameMidlet:pauseApp()
         local gameAdState = self.gameAdStateFactory:getCurrentInstance()
         gameAdState:getAdvertisements():stopAll()
 end
-java_overload(GameMidlet, "pauseApp", 0)
+java_overload(GameMidlet, "pauseApp", 0, nil, "")
 
 
 function GameMidlet:pauseAppBackground(background)
@@ -372,7 +408,7 @@ function GameMidlet:pauseAppBackground(background)
         end
         AllBinarySensorManager.getInstance():shutdown()
 end
-java_overload(GameMidlet, "pauseAppBackground", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(GameMidlet, "pauseAppBackground", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function GameMidlet:unPauseApp()
@@ -380,7 +416,7 @@ function GameMidlet:unPauseApp()
         local gameAdState = self.gameAdStateFactory:getCurrentInstance()
         gameAdState:getAdvertisements():startAll()
 end
-java_overload(GameMidlet, "unPauseApp", 0)
+java_overload(GameMidlet, "unPauseApp", 0, nil, "")
 
 
 function GameMidlet:unPauseAppBackground(background)
@@ -393,7 +429,7 @@ function GameMidlet:unPauseAppBackground(background)
             self.logUtil:putF("<<<<<< Null", self, self.UN_PAUSE_APP_BACKGROUND)
         end
 end
-java_overload(GameMidlet, "unPauseAppBackground", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(GameMidlet, "unPauseAppBackground", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function GameMidlet:destroyAppInRunnable(unconditional, isProgress)
@@ -407,7 +443,7 @@ function GameMidlet:destroyAppInRunnable(unconditional, isProgress)
             progressCanvas:end_()
         end
 end
-java_overload(GameMidlet, "destroyAppInRunnable", 2, function(java_a1, java_a2) return true and type(java_a1) == "boolean" and type(java_a2) == "boolean" end)
+java_overload(GameMidlet, "destroyAppInRunnable", 2, function(java_a1, java_a2) return true and type(java_a1) == "boolean" and type(java_a2) == "boolean" end, "BOOLEAN:,BOOLEAN:")
 
 
 function GameMidlet:destroyApp(unconditional)
@@ -433,7 +469,7 @@ function GameMidlet:destroyApp(unconditional)
         end
         self.logUtil:putF(self.commonStrings.END, self, METHOD_NAME)
 end
-java_overload(GameMidlet, "destroyApp", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(GameMidlet, "destroyApp", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 -- throws MIDletStateChangeException
@@ -464,7 +500,7 @@ function GameMidlet:startApp()
             self:notifyDestroyed()
         end
 end
-java_overload(GameMidlet, "startApp", 0)
+java_overload(GameMidlet, "startApp", 0, nil, "")
 
 
 function GameMidlet:commandAction(command, displayable)
@@ -701,7 +737,7 @@ function GameMidlet:commandAction(command, displayable)
             end
         end
 end
-java_overload(GameMidlet, "commandAction", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "Command")) and (java_a2 == nil or java_is(java_a2, "Displayable")) end)
+java_overload(GameMidlet, "commandAction", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "Command")) and (java_a2 == nil or java_is(java_a2, "Displayable")) end, "ClassOrInterfaceType:Command,ClassOrInterfaceType:Displayable")
 
 
 function GameMidlet:updateFullScreen()
@@ -713,48 +749,48 @@ function GameMidlet:updateFullScreen()
             canvas:setFullScreenMode(isFullScreen)
         end
 end
-java_overload(GameMidlet, "updateFullScreen", 0)
+java_overload(GameMidlet, "updateFullScreen", 0, nil, "")
 
 
 function GameMidlet:onEvent(eventObject)
         ForcedLogUtil.log(EventStrings.getInstance().PERFORMANCE_MESSAGE, self)
 end
-java_overload(GameMidlet, "onEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryEventObject")) end)
+java_overload(GameMidlet, "onEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryEventObject")) end, "ClassOrInterfaceType:AllBinaryEventObject")
 
 
 -- throws Exception
 function GameMidlet:getInputMappingInstructionsCanvas()
         return GameInputMappingInstructionsCanvas.new(self, self:createGameLayerManager())
 end
-java_overload(GameMidlet, "getInputMappingInstructionsCanvas", 0)
+java_overload(GameMidlet, "getInputMappingInstructionsCanvas", 0, nil, "")
 
 
 -- throws Exception
 function GameMidlet:getInputMappingCanvas()
         return GameInputMappingCanvas.new(self.abeClientInformation, self, self:createGameLayerManager(), self:getHelpPaintable())
 end
-java_overload(GameMidlet, "getInputMappingCanvas", 0)
+java_overload(GameMidlet, "getInputMappingCanvas", 0, nil, "")
 
 
 -- throws Exception
 function GameMidlet:getAboutCanvas()
         return BasicPaintablesCanvas.new(self, CanvasStrings.getInstance().ABOUT, self:createGameLayerManager(), AboutPaintableFactory.getInstance().paintableArray)
 end
-java_overload(GameMidlet, "getAboutCanvas", 0)
+java_overload(GameMidlet, "getAboutCanvas", 0, nil, "")
 
 
 -- throws Exception
 function GameMidlet:getHelpPaintable()
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(GameMidlet, "getHelpPaintable", 0)
+java_overload(GameMidlet, "getHelpPaintable", 0, nil, "")
 
 
 -- throws Exception
 function GameMidlet:createHighScoresCanvas()
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(GameMidlet, "createHighScoresCanvas", 0)
+java_overload(GameMidlet, "createHighScoresCanvas", 0, nil, "")
 
 
 -- throws Exception
@@ -765,7 +801,7 @@ function GameMidlet:startGameCanvasRunnableInterface()
         self.allbinaryGameCanvasRunnableInterface:setThread(self.thread)
         threadFactoryUtil:start(self.thread)
 end
-java_overload(GameMidlet, "startGameCanvasRunnableInterface", 0)
+java_overload(GameMidlet, "startGameCanvasRunnableInterface", 0, nil, "")
 
 
 -- throws Exception
@@ -790,33 +826,33 @@ function GameMidlet:stopGameCanvasRunnableInterface()
         end
         self.logUtil:putF(self.commonStrings.END, self, self.gameStrings.STOP_GAME_CANVAS_RUNNABLE_INTERFACE)
 end
-java_overload(GameMidlet, "stopGameCanvasRunnableInterface", 0)
+java_overload(GameMidlet, "stopGameCanvasRunnableInterface", 0, nil, "")
 
 
 function GameMidlet:getGameCanvasRunnableInterface()
         return self.allbinaryGameCanvasRunnableInterface
 end
-java_overload(GameMidlet, "getGameCanvasRunnableInterface", 0)
+java_overload(GameMidlet, "getGameCanvasRunnableInterface", 0, nil, "")
 
 
 function GameMidlet:setGameCanvasRunnableInterface(gameCanvasRunnableInterface)
         self.allbinaryGameCanvasRunnableInterface = gameCanvasRunnableInterface
 end
-java_overload(GameMidlet, "setGameCanvasRunnableInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GameCanvasRunnableInterface")) end)
+java_overload(GameMidlet, "setGameCanvasRunnableInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GameCanvasRunnableInterface")) end, "ClassOrInterfaceType:GameCanvasRunnableInterface")
 
 
 function GameMidlet:createGameLayerManager()
         local gameInfo = GameInfo.new(GameTypeFactory.getInstance().SINGLE_PLAYER, GameMode.SERVER, PlayerTypesFactory.getInstance().PLAYER_TYPE_ONE, 1, 1)
         return AllBinaryGameLayerManager.new(self.basicColorFactory.BLACK, self.basicColorFactory.WHITE, gameInfo)
 end
-java_overload(GameMidlet, "createGameLayerManager", 0)
+java_overload(GameMidlet, "createGameLayerManager", 0, nil, "")
 
 
 function GameMidlet:getGameOptionsForm()
         local layerManager = self:createGameLayerManager()
         return GameOptionsFormFactory.getInstance():init(self, "Game Options", layerManager:getBackgroundBasicColor(), layerManager:getForegroundBasicColor())
 end
-java_overload(GameMidlet, "getGameOptionsForm", 0)
+java_overload(GameMidlet, "getGameOptionsForm", 0, nil, "")
 
 
 -- throws Exception
@@ -825,7 +861,7 @@ function GameMidlet:save()
         local hashtable = self:getCurrentStateHashtable()
         GamePersistanceSingleton.getInstance():save(self.abeClientInformation, hashtable)
 end
-java_overload(GameMidlet, "save", 0)
+java_overload(GameMidlet, "save", 0, nil, "")
 
 
 -- throws Exception
@@ -843,31 +879,31 @@ function GameMidlet:getCurrentStateHashtable()
         end
         return hashtable
 end
-java_overload(GameMidlet, "getCurrentStateHashtable", 0)
+java_overload(GameMidlet, "getCurrentStateHashtable", 0, nil, "")
 
 
 function GameMidlet:setLoadGameForm(loadGameForm)
         self.loadGameForm = loadGameForm
 end
-java_overload(GameMidlet, "setLoadGameForm", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "LoadGameForm")) end)
+java_overload(GameMidlet, "setLoadGameForm", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "LoadGameForm")) end, "ClassOrInterfaceType:LoadGameForm")
 
 
 function GameMidlet:getLoadGameForm()
         return self.loadGameForm
 end
-java_overload(GameMidlet, "getLoadGameForm", 0)
+java_overload(GameMidlet, "getLoadGameForm", 0, nil, "")
 
 
 function GameMidlet:setResized(resized)
         self.resized = resized
 end
-java_overload(GameMidlet, "setResized", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(GameMidlet, "setResized", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function GameMidlet:isResized()
         return self.resized
 end
-java_overload(GameMidlet, "isResized", 0)
+java_overload(GameMidlet, "isResized", 0, nil, "")
 
 
 function GameMidlet:isDemoLoading()
@@ -883,7 +919,7 @@ function GameMidlet:isDemoLoading()
         end
         return false
 end
-java_overload(GameMidlet, "isDemoLoading", 0)
+java_overload(GameMidlet, "isDemoLoading", 0, nil, "")
 
 return GameMidlet
 

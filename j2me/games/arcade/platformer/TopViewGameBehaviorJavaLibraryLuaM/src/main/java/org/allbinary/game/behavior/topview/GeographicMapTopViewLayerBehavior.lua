@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.behavior.topview.GeographicMapTopViewLayerBeh
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -84,6 +85,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -94,22 +97,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -162,52 +187,52 @@ end
 function GeographicMapTopViewLayerBehavior:getGeographicMapCellPositionIfNotSolidBlockOrOffMapLocation(geographicMapInterfaceArray, geographicMapCellTypeArray, velocityProperties, layer, x, y)
         return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
 end
-java_overload(GeographicMapTopViewLayerBehavior, "getGeographicMapCellPositionIfNotSolidBlockOrOffMapLocation", 6, function(java_a1, java_a2, java_a3, java_a4, java_a5, java_a6) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "VelocityProperties")) and (java_a4 == nil or java_is(java_a4, "AllBinaryLayer")) and type(java_a5) == "number" and type(java_a6) == "number" end)
+java_overload(GeographicMapTopViewLayerBehavior, "getGeographicMapCellPositionIfNotSolidBlockOrOffMapLocation", 6, function(java_a1, java_a2, java_a3, java_a4, java_a5, java_a6) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "VelocityProperties")) and (java_a4 == nil or java_is(java_a4, "AllBinaryLayer")) and type(java_a5) == "number" and type(java_a6) == "number" end, "ArrayType:[ClassOrInterfaceType:BasicGeographicMap,ArrayType:[ClassOrInterfaceType:GeographicMapCellType,ClassOrInterfaceType:VelocityProperties,ClassOrInterfaceType:AllBinaryLayer,INT:,INT:")
 
 
 -- throws Exception
 function GeographicMapTopViewLayerBehavior:getGeographicMapCellPositionIfNotSolidBlockOrOffMap(geographicMapInterfaceArray, geographicMapCellTypeArray, geographicMapCellPosition, velocityProperties, layer)
         return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
 end
-java_overload(GeographicMapTopViewLayerBehavior, "getGeographicMapCellPositionIfNotSolidBlockOrOffMap", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "GeographicMapCellPosition")) and (java_a4 == nil or java_is(java_a4, "VelocityProperties")) and (java_a5 == nil or java_is(java_a5, "AllBinaryLayer")) end)
+java_overload(GeographicMapTopViewLayerBehavior, "getGeographicMapCellPositionIfNotSolidBlockOrOffMap", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "GeographicMapCellPosition")) and (java_a4 == nil or java_is(java_a4, "VelocityProperties")) and (java_a5 == nil or java_is(java_a5, "AllBinaryLayer")) end, "ArrayType:[ClassOrInterfaceType:BasicGeographicMap,ArrayType:[ClassOrInterfaceType:GeographicMapCellType,ClassOrInterfaceType:GeographicMapCellPosition,ClassOrInterfaceType:VelocityProperties,ClassOrInterfaceType:AllBinaryLayer")
 
 
 -- throws Exception
 function GeographicMapTopViewLayerBehavior:getGeographicMapCellPositionFromListIfNotSolidBlockOrOffMap(geographicMapInterfaceArray, geographicMapCellTypeArray, geographicMapCellPositionList, velocityProperties, layer)
         return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
 end
-java_overload(GeographicMapTopViewLayerBehavior, "getGeographicMapCellPositionFromListIfNotSolidBlockOrOffMap", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "BasicArrayList")) and (java_a4 == nil or java_is(java_a4, "VelocityProperties")) and (java_a5 == nil or java_is(java_a5, "AllBinaryLayer")) end)
+java_overload(GeographicMapTopViewLayerBehavior, "getGeographicMapCellPositionFromListIfNotSolidBlockOrOffMap", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "BasicArrayList")) and (java_a4 == nil or java_is(java_a4, "VelocityProperties")) and (java_a5 == nil or java_is(java_a5, "AllBinaryLayer")) end, "ArrayType:[ClassOrInterfaceType:BasicGeographicMap,ArrayType:[ClassOrInterfaceType:GeographicMapCellType,ClassOrInterfaceType:BasicArrayList,ClassOrInterfaceType:VelocityProperties,ClassOrInterfaceType:AllBinaryLayer")
 
 
 -- throws Exception
 function GeographicMapTopViewLayerBehavior:gravity(velocityProperties, geographicMapInterfaceArray, geographicMapCellTypeArray, geographicMapCellPosition)
 end
-java_overload(GeographicMapTopViewLayerBehavior, "gravity", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or java_is(java_a1, "VelocityProperties")) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or (type(java_a3) == "table" and getmetatable(java_a3) == nil and java_a3.jt == nil and (java_a3[1] == nil or type(java_a3[1]) == "table"))) and (java_a4 == nil or java_is(java_a4, "GeographicMapCellPosition")) end)
+java_overload(GeographicMapTopViewLayerBehavior, "gravity", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or java_is(java_a1, "VelocityProperties")) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or (type(java_a3) == "table" and getmetatable(java_a3) == nil and java_a3.jt == nil and (java_a3[1] == nil or type(java_a3[1]) == "table"))) and (java_a4 == nil or java_is(java_a4, "GeographicMapCellPosition")) end, "ClassOrInterfaceType:VelocityProperties,ArrayType:[ClassOrInterfaceType:BasicGeographicMap,ArrayType:[ClassOrInterfaceType:GeographicMapCellType,ClassOrInterfaceType:GeographicMapCellPosition")
 
 
 -- throws Exception
 function GeographicMapTopViewLayerBehavior:left(geographicMapInterfaceArray, geographicMapCellTypeArray, velocityProperties, layer)
 end
-java_overload(GeographicMapTopViewLayerBehavior, "left", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "VelocityProperties")) and (java_a4 == nil or java_is(java_a4, "AllBinaryLayer")) end)
+java_overload(GeographicMapTopViewLayerBehavior, "left", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "VelocityProperties")) and (java_a4 == nil or java_is(java_a4, "AllBinaryLayer")) end, "ArrayType:[ClassOrInterfaceType:BasicGeographicMap,ArrayType:[ClassOrInterfaceType:GeographicMapCellType,ClassOrInterfaceType:VelocityProperties,ClassOrInterfaceType:AllBinaryLayer")
 
 
 -- throws Exception
 function GeographicMapTopViewLayerBehavior:move(geographicMapInterfaceArray, geographicMapCellTypeArray, velocityProperties, layer, x, y)
         return false
 end
-java_overload(GeographicMapTopViewLayerBehavior, "move", 6, function(java_a1, java_a2, java_a3, java_a4, java_a5, java_a6) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "VelocityProperties")) and (java_a4 == nil or java_is(java_a4, "AllBinaryLayer")) and type(java_a5) == "number" and type(java_a6) == "number" end)
+java_overload(GeographicMapTopViewLayerBehavior, "move", 6, function(java_a1, java_a2, java_a3, java_a4, java_a5, java_a6) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "VelocityProperties")) and (java_a4 == nil or java_is(java_a4, "AllBinaryLayer")) and type(java_a5) == "number" and type(java_a6) == "number" end, "ArrayType:[ClassOrInterfaceType:BasicGeographicMap,ArrayType:[ClassOrInterfaceType:GeographicMapCellType,ClassOrInterfaceType:VelocityProperties,ClassOrInterfaceType:AllBinaryLayer,INT:,INT:")
 
 
 -- throws Exception
 function GeographicMapTopViewLayerBehavior:moveAndLand(geographicMapInterfaceArray, geographicMapCellTypeArray, geographicMapCellPosition, velocityProperties, layer, x, y)
 end
-java_overload(GeographicMapTopViewLayerBehavior, "moveAndLand", 7, function(java_a1, java_a2, java_a3, java_a4, java_a5, java_a6, java_a7) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "GeographicMapCellPosition")) and (java_a4 == nil or java_is(java_a4, "VelocityProperties")) and (java_a5 == nil or java_is(java_a5, "AllBinaryLayer")) and type(java_a6) == "number" and type(java_a7) == "number" end)
+java_overload(GeographicMapTopViewLayerBehavior, "moveAndLand", 7, function(java_a1, java_a2, java_a3, java_a4, java_a5, java_a6, java_a7) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "GeographicMapCellPosition")) and (java_a4 == nil or java_is(java_a4, "VelocityProperties")) and (java_a5 == nil or java_is(java_a5, "AllBinaryLayer")) and type(java_a6) == "number" and type(java_a7) == "number" end, "ArrayType:[ClassOrInterfaceType:BasicGeographicMap,ArrayType:[ClassOrInterfaceType:GeographicMapCellType,ClassOrInterfaceType:GeographicMapCellPosition,ClassOrInterfaceType:VelocityProperties,ClassOrInterfaceType:AllBinaryLayer,INT:,INT:")
 
 
 -- throws Exception
 function GeographicMapTopViewLayerBehavior:right(geographicMapInterfaceArray, geographicMapCellTypeArray, velocityProperties, layer)
 end
-java_overload(GeographicMapTopViewLayerBehavior, "right", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "VelocityProperties")) and (java_a4 == nil or java_is(java_a4, "AllBinaryLayer")) end)
+java_overload(GeographicMapTopViewLayerBehavior, "right", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) and (java_a3 == nil or java_is(java_a3, "VelocityProperties")) and (java_a4 == nil or java_is(java_a4, "AllBinaryLayer")) end, "ArrayType:[ClassOrInterfaceType:BasicGeographicMap,ArrayType:[ClassOrInterfaceType:GeographicMapCellType,ClassOrInterfaceType:VelocityProperties,ClassOrInterfaceType:AllBinaryLayer")
 
 
 function GeographicMapTopViewLayerBehavior:hasSolidBlock(geographicMapInterfaceArray, geographicMapCellTypeArray)
@@ -221,7 +246,7 @@ function GeographicMapTopViewLayerBehavior:hasSolidBlock(geographicMapInterfaceA
         end
         return false
 end
-java_overload(GeographicMapTopViewLayerBehavior, "hasSolidBlock", 2, function(java_a1, java_a2) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) end)
+java_overload(GeographicMapTopViewLayerBehavior, "hasSolidBlock", 2, function(java_a1, java_a2) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) end, "ArrayType:[ClassOrInterfaceType:BasicGeographicMap,ArrayType:[ClassOrInterfaceType:GeographicMapCellType")
 
 
 function GeographicMapTopViewLayerBehavior:isOffMap(geographicMapInterfaceArray, geographicMapCellTypeArray)
@@ -235,7 +260,7 @@ function GeographicMapTopViewLayerBehavior:isOffMap(geographicMapInterfaceArray,
         end
         return false
 end
-java_overload(GeographicMapTopViewLayerBehavior, "isOffMap", 2, function(java_a1, java_a2) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) end)
+java_overload(GeographicMapTopViewLayerBehavior, "isOffMap", 2, function(java_a1, java_a2) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and (java_a2 == nil or (type(java_a2) == "table" and getmetatable(java_a2) == nil and java_a2.jt == nil and (java_a2[1] == nil or type(java_a2[1]) == "table"))) end, "ArrayType:[ClassOrInterfaceType:BasicGeographicMap,ArrayType:[ClassOrInterfaceType:GeographicMapCellType")
 
 return GeographicMapTopViewLayerBehavior
 

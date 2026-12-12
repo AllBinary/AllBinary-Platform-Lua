@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.layer.weapon.WeaponLayer"] = WeaponLayer
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -97,6 +98,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -107,22 +110,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -134,20 +159,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -214,7 +250,7 @@ function WeaponLayer:setCollidableInferface(collidableInferface)
         java_super(MultiPlayerGameLayer, "setCollidableInferface", 1)(self, collidableInferface)
         self.collidableWeaponBehavior = self:getCollidableInferface()
 end
-java_overload(WeaponLayer, "setCollidableInferface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CollidableBaseBehavior")) end)
+java_overload(WeaponLayer, "setCollidableInferface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CollidableBaseBehavior")) end, "ClassOrInterfaceType:CollidableBaseBehavior")
 
 
 -- throws Exception
@@ -223,7 +259,7 @@ function WeaponLayer:initXYZ(x, y, z)
         self.y = y
         self.z = z
 end
-java_overload(WeaponLayer, "initXYZ", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "number" end)
+java_overload(WeaponLayer, "initXYZ", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "number" end, "INT:,INT:,INT:")
 
 
 -- throws Exception
@@ -242,7 +278,7 @@ function WeaponLayer:init(sourceLayerInterface, angle, otherAngle, weaponPropert
         self:setDestroyed(false)
         self.movement:init(weaponProperties:getSpeed(), angle, otherAngle)
 end
-java_overload(WeaponLayer, "init", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayer")) and type(java_a2) == "number" and type(java_a3) == "number" and (java_a4 == nil or java_is(java_a4, "WeaponProperties")) and (java_a5 == nil or java_is(java_a5, "ScoreableInterface")) end)
+java_overload(WeaponLayer, "init", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayer")) and type(java_a2) == "number" and type(java_a3) == "number" and (java_a4 == nil or java_is(java_a4, "WeaponProperties")) and (java_a5 == nil or java_is(java_a5, "ScoreableInterface")) end, "ClassOrInterfaceType:AllBinaryLayer,INT:,INT:,ClassOrInterfaceType:WeaponProperties,ClassOrInterfaceType:ScoreableInterface")
 
 
 function WeaponLayer:setGroupInterfaces()
@@ -253,7 +289,7 @@ function WeaponLayer:setGroupInterfaces()
             self:setGroupInterface(self.sourceLayerInterface:getGroupInterface())
         end
 end
-java_overload(WeaponLayer, "setGroupInterfaces", 0)
+java_overload(WeaponLayer, "setGroupInterfaces", 0, nil, "")
 
 
 -- throws Exception
@@ -281,25 +317,25 @@ function WeaponLayer:processTick(allBinaryLayerManager)
         self.movement:process(self)
         self.totalDamage = self.totalDamage + (self.weaponProperties:getDissipation())
 end
-java_overload(WeaponLayer, "processTick", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(WeaponLayer, "processTick", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 function WeaponLayer:isDestroyed()
         return self.destroyed
 end
-java_overload(WeaponLayer, "isDestroyed", 0)
+java_overload(WeaponLayer, "isDestroyed", 0, nil, "")
 
 
 function WeaponLayer:damage(damage, damageType)
         self.totalDamage = self.totalDamage + (damage * damage)
 end
-java_overload(WeaponLayer, "damage", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(WeaponLayer, "damage", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 function WeaponLayer:givePoints(total)
         self.scoreableInterface:addPoints(GameConfigurationUtil.getInstance():getCompetitionValue() * total)
 end
-java_overload(WeaponLayer, "givePoints", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(WeaponLayer, "givePoints", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function WeaponLayer:isExhausted()
@@ -309,7 +345,7 @@ function WeaponLayer:isExhausted()
             return false
         end
 end
-java_overload(WeaponLayer, "isExhausted", 0)
+java_overload(WeaponLayer, "isExhausted", 0, nil, "")
 
 
 function WeaponLayer:getDamage(damageType)
@@ -320,7 +356,7 @@ function WeaponLayer:getDamage(damageType)
         end
         return 0
 end
-java_overload(WeaponLayer, "getDamage", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(WeaponLayer, "getDamage", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function WeaponLayer:setDestroyed(destroyed)
@@ -330,87 +366,87 @@ function WeaponLayer:setDestroyed(destroyed)
             DestroyedLayerProcessor.getInstance():add(self)
         end
 end
-java_overload(WeaponLayer, "setDestroyed", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(WeaponLayer, "setDestroyed", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function WeaponLayer:getInitDamage()
         return self.initDamage
 end
-java_overload(WeaponLayer, "getInitDamage", 0)
+java_overload(WeaponLayer, "getInitDamage", 0, nil, "")
 
 
 function WeaponLayer:setAnimationInterface(animationInterface)
         self.animationInterface = animationInterface
 end
-java_overload(WeaponLayer, "setAnimationInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Animation")) end)
+java_overload(WeaponLayer, "setAnimationInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Animation")) end, "ClassOrInterfaceType:Animation")
 
 
 function WeaponLayer:getAnimationInterface()
         return self.animationInterface
 end
-java_overload(WeaponLayer, "getAnimationInterface", 0)
+java_overload(WeaponLayer, "getAnimationInterface", 0, nil, "")
 
 
 function WeaponLayer:getInitAnimationInterfaceP()
         return self.initAnimationInterface
 end
-java_overload(WeaponLayer, "getInitAnimationInterfaceP", 0)
+java_overload(WeaponLayer, "getInitAnimationInterfaceP", 0, nil, "")
 
 
 function WeaponLayer:setInitAnimationInterfaceP(initAnimationInterface)
         self.initAnimationInterface = initAnimationInterface
 end
-java_overload(WeaponLayer, "setInitAnimationInterfaceP", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Animation")) end)
+java_overload(WeaponLayer, "setInitAnimationInterfaceP", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Animation")) end, "ClassOrInterfaceType:Animation")
 
 
 function WeaponLayer:getDestroyedAnimationInterface()
         return self.destroyedAnimationInterface
 end
-java_overload(WeaponLayer, "getDestroyedAnimationInterface", 0)
+java_overload(WeaponLayer, "getDestroyedAnimationInterface", 0, nil, "")
 
 
 function WeaponLayer:getOwnerLayerInterface()
         return self.sourceLayerInterface
 end
-java_overload(WeaponLayer, "getOwnerLayerInterface", 0)
+java_overload(WeaponLayer, "getOwnerLayerInterface", 0, nil, "")
 
 
 function WeaponLayer:setOwnerLayerInterface(sourceLayerInterface)
         self.sourceLayerInterface = sourceLayerInterface
 end
-java_overload(WeaponLayer, "setOwnerLayerInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayer")) end)
+java_overload(WeaponLayer, "setOwnerLayerInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayer")) end, "ClassOrInterfaceType:AllBinaryLayer")
 
 
 function WeaponLayer:paint(graphics)
         local viewPosition = self:getViewPosition()
         self.animationInterface:paintXY(graphics, viewPosition:getX() - self:getHalfWidth(), viewPosition:getY() - self:getHalfHeight())
 end
-java_overload(WeaponLayer, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(WeaponLayer, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function WeaponLayer:paintThreed(graphics)
         local viewPosition = self:getViewPosition()
         self.animationInterface:paintThreedXYZ(graphics, viewPosition:getX() - self:getHalfWidth(), viewPosition:getY() - self:getHalfHeight(), viewPosition:getZ() - self:getHalfDepth())
 end
-java_overload(WeaponLayer, "paintThreed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(WeaponLayer, "paintThreed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function WeaponLayer:getMovement()
         return self.movement
 end
-java_overload(WeaponLayer, "getMovement", 0)
+java_overload(WeaponLayer, "getMovement", 0, nil, "")
 
 
 function WeaponLayer:setMovement(movement)
         self.movement = movement
 end
-java_overload(WeaponLayer, "setMovement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Movement")) end)
+java_overload(WeaponLayer, "setMovement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Movement")) end, "ClassOrInterfaceType:Movement")
 
 
 function WeaponLayer:getType()
         return WeaponLayer.getStaticType()
 end
-java_overload(WeaponLayer, "getType", 0)
+java_overload(WeaponLayer, "getType", 0, nil, "")
 
 
 function WeaponLayer.getStaticType()
@@ -421,32 +457,32 @@ end
 function WeaponLayer:getMultiPlayerType()
         return self.multiPlayerType
 end
-java_overload(WeaponLayer, "getMultiPlayerType", 0)
+java_overload(WeaponLayer, "getMultiPlayerType", 0, nil, "")
 
 
 function WeaponLayer:setWeaponPropertiesP(weaponProperties)
         self.weaponProperties = weaponProperties
 end
-java_overload(WeaponLayer, "setWeaponPropertiesP", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "WeaponProperties")) end)
+java_overload(WeaponLayer, "setWeaponPropertiesP", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "WeaponProperties")) end, "ClassOrInterfaceType:WeaponProperties")
 
 
 function WeaponLayer:getWeaponPropertiesP()
         return self.weaponProperties
 end
-java_overload(WeaponLayer, "getWeaponPropertiesP", 0)
+java_overload(WeaponLayer, "getWeaponPropertiesP", 0, nil, "")
 
 
 function WeaponLayer:implmentsTickableInterface()
         return true
 end
-java_overload(WeaponLayer, "implmentsTickableInterface", 0)
+java_overload(WeaponLayer, "implmentsTickableInterface", 0, nil, "")
 
 
 -- throws Exception
 function WeaponLayer:set(gl)
         self.initAnimationInterface:set(gl)
 end
-java_overload(WeaponLayer, "set", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GL")) end)
+java_overload(WeaponLayer, "set", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GL")) end, "ClassOrInterfaceType:GL")
 
 return WeaponLayer
 

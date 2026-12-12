@@ -18,9 +18,10 @@ package.loaded["org.allbinary.media.image.ImageModifierUtil"] = ImageModifierUti
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -45,8 +46,10 @@ local SwtOpenGLESImageBridge = java_lazy("org.allbinary.media.image.SwtOpenGLESI
 
 local function java_new_array(default, size, ...)
     local array = {n = size}
-    for index = 1, size do
-        if select("#", ...) > 0 then array[index] = java_new_array(default, ...) else array[index] = default end
+    if select("#", ...) > 0 then
+        for index = 1, size do array[index] = java_new_array(default, ...) end
+    else
+        for index = 1, size do array[index] = default end
     end
     return array
 end
@@ -131,9 +134,9 @@ function ImageModifierUtil:setColor(unusedOriginalImage, image, imageIndex, basi
                     gx = (imageData.data[index3 + 1 + 1] & 0xFF) << 8
                     bx = (imageData.data[index3 + 2 + 1] & 0xFF)
                     if not rawequal(rx, 0) or not rawequal(gx, 0) or not rawequal(bx, 0) then
-                        imageData.data[index3 + 1] = r
-                        imageData.data[index3 + 1 + 1] = g
-                        imageData.data[index3 + 2 + 1] = b
+                        imageData.data[index3 + 1] = ((java_int(r) + 0x80 & 0xFF) - 0x80)
+                        imageData.data[index3 + 1 + 1] = ((java_int(g) + 0x80 & 0xFF) - 0x80)
+                        imageData.data[index3 + 2 + 1] = ((java_int(b) + 0x80 & 0xFF) - 0x80)
                     end
                 end
             end
@@ -177,9 +180,9 @@ function ImageModifierUtil:changeColor(unusedOriginalImage, image, imageIndex, b
                 rx = java_int(rx * r)
                 gx = java_int(gx * g)
                 bx = java_int(bx * b)
-                imageData.data[index + 1] = rx
-                imageData.data[index + 1 + 1] = gx
-                imageData.data[index + 2 + 1] = bx
+                imageData.data[index + 1] = ((java_int(rx) + 0x80 & 0xFF) - 0x80)
+                imageData.data[index + 1 + 1] = ((java_int(gx) + 0x80 & 0xFF) - 0x80)
+                imageData.data[index + 2 + 1] = ((java_int(bx) + 0x80 & 0xFF) - 0x80)
             end
         end
 end
@@ -199,7 +202,7 @@ end
 
 
 function ImageModifierUtil:setAlphaSWT(image, alphaInt)
-        local alpha = alphaInt
+        local alpha = ((java_int(alphaInt) + 0x80 & 0xFF) - 0x80)
         local newBufferedImage = nil
         if image:isMutable() then
             local swtImage = image

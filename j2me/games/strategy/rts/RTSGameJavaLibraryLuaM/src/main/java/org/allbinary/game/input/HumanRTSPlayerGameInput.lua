@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.input.HumanRTSPlayerGameInput"] = HumanRTSPla
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -123,6 +124,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -133,22 +136,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -160,20 +185,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -246,7 +282,7 @@ function HumanRTSPlayerGameInput:setAllBinaryGameLayerManager(allBinaryGameLayer
         local geographicMapInterface = geographicMapCompositeInterface:getGeographicMapInterface()[1]
         self.notYoursGameNotificationEvent:setBasicColorP(geographicMapInterface:getForegroundBasicColor())
 end
-java_overload(HumanRTSPlayerGameInput, "setAllBinaryGameLayerManager", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryGameLayerManager")) end)
+java_overload(HumanRTSPlayerGameInput, "setAllBinaryGameLayerManager", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryGameLayerManager")) end, "ClassOrInterfaceType:AllBinaryGameLayerManager")
 
 
 -- throws Exception
@@ -279,7 +315,7 @@ function HumanRTSPlayerGameInput:processDraggingMotionInput(layerManager)
         end
         return false
 end
-java_overload(HumanRTSPlayerGameInput, "processDraggingMotionInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(HumanRTSPlayerGameInput, "processDraggingMotionInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 function HumanRTSPlayerGameInput:makeSelection()
@@ -335,7 +371,7 @@ function HumanRTSPlayerGameInput:makeSelection()
         end
         self:updatePaintable()
 end
-java_overload(HumanRTSPlayerGameInput, "makeSelection", 0)
+java_overload(HumanRTSPlayerGameInput, "makeSelection", 0, nil, "")
 
 
 -- throws Exception
@@ -357,7 +393,7 @@ function HumanRTSPlayerGameInput:processSelectionBoxMotionInput(layerManager)
             end
         end
 end
-java_overload(HumanRTSPlayerGameInput, "processSelectionBoxMotionInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(HumanRTSPlayerGameInput, "processSelectionBoxMotionInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 -- throws Exception
@@ -373,7 +409,7 @@ function HumanRTSPlayerGameInput:processMotionInput(layerManager)
         end
         self:getMotionGestureInputList():clear()
 end
-java_overload(HumanRTSPlayerGameInput, "processMotionInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(HumanRTSPlayerGameInput, "processMotionInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 function HumanRTSPlayerGameInput:setSelectedRtsFormInput(selectedRtsFormInput)
@@ -382,7 +418,7 @@ function HumanRTSPlayerGameInput:setSelectedRtsFormInput(selectedRtsFormInput)
         java_super(RTSPlayerGameInput, "setSelectedRtsFormInput", 1)(self, selectedRtsFormInput)
         self:setSelectedRtsLayer(CollidableDestroyableDamageableLayer.getNullInstance())
 end
-java_overload(HumanRTSPlayerGameInput, "setSelectedRtsFormInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSFormInput")) end)
+java_overload(HumanRTSPlayerGameInput, "setSelectedRtsFormInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSFormInput")) end, "ClassOrInterfaceType:RTSFormInput")
 
 
 function HumanRTSPlayerGameInput:updateFormForLayer(rtsLayer)
@@ -397,14 +433,14 @@ function HumanRTSPlayerGameInput:updateFormForLayer(rtsLayer)
             self:getSelectedBuildingPlayerGameInput():setSelectedRTSLayer(CollidableDestroyableDamageableLayer.getNullInstance())
         end
 end
-java_overload(HumanRTSPlayerGameInput, "updateFormForLayer", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSLayer")) end)
+java_overload(HumanRTSPlayerGameInput, "updateFormForLayer", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSLayer")) end, "ClassOrInterfaceType:RTSLayer")
 
 
 function HumanRTSPlayerGameInput:updateForm(scrollSelectionForm, rtfFormInput)
         self:getRtsPlayerLayerInterface():setCurrentScrollSelectionForm(scrollSelectionForm)
         self:setSelectedRtsFormInput(rtfFormInput)
 end
-java_overload(HumanRTSPlayerGameInput, "updateForm", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "ScrollSelectionForm")) and (java_a2 == nil or java_is(java_a2, "RTSFormInput")) end)
+java_overload(HumanRTSPlayerGameInput, "updateForm", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "ScrollSelectionForm")) and (java_a2 == nil or java_is(java_a2, "RTSFormInput")) end, "ClassOrInterfaceType:ScrollSelectionForm,ClassOrInterfaceType:RTSFormInput")
 
 
 -- throws Exception
@@ -452,7 +488,7 @@ function HumanRTSPlayerGameInput:setSelectedRTSLayer(rtSLayer, geographicMapCell
         self:getSelectedBuildingPlayerGameInput():setSelectedRTSLayer(rtSLayer)
         self:updatePaintable()
 end
-java_overload(HumanRTSPlayerGameInput, "setSelectedRTSLayer", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "CollidableDestroyableDamageableLayer")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) end)
+java_overload(HumanRTSPlayerGameInput, "setSelectedRTSLayer", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "CollidableDestroyableDamageableLayer")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) end, "ClassOrInterfaceType:CollidableDestroyableDamageableLayer,ClassOrInterfaceType:GeographicMapCellPosition")
 
 
 function HumanRTSPlayerGameInput:updatePaintable()
@@ -470,7 +506,7 @@ function HumanRTSPlayerGameInput:updatePaintable()
             self:getRTSLayerInfoPaintable():updateRTSLayerInfoInit(NullInitUpdatePaintable.getInstance())
         end
 end
-java_overload(HumanRTSPlayerGameInput, "updatePaintable", 0)
+java_overload(HumanRTSPlayerGameInput, "updatePaintable", 0, nil, "")
 
 
 function HumanRTSPlayerGameInput:paint(graphics)
@@ -492,30 +528,30 @@ function HumanRTSPlayerGameInput:paint(graphics)
             graphics:drawRect(rectX1, rectY1, rectX2 - rectX1, rectY2 - rectY1)
         end
 end
-java_overload(HumanRTSPlayerGameInput, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(HumanRTSPlayerGameInput, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function HumanRTSPlayerGameInput:onMotionGestureEvent(motionGestureEvent)
         self:getMotionGestureInputList():add(motionGestureEvent)
 end
-java_overload(HumanRTSPlayerGameInput, "onMotionGestureEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "MotionGestureEvent")) end)
+java_overload(HumanRTSPlayerGameInput, "onMotionGestureEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "MotionGestureEvent")) end, "ClassOrInterfaceType:MotionGestureEvent")
 
 
 function HumanRTSPlayerGameInput:onScrolledMotionGestureEvent(motionGestureEvent)
 end
-java_overload(HumanRTSPlayerGameInput, "onScrolledMotionGestureEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "MotionGestureEvent")) end)
+java_overload(HumanRTSPlayerGameInput, "onScrolledMotionGestureEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "MotionGestureEvent")) end, "ClassOrInterfaceType:MotionGestureEvent")
 
 
 function HumanRTSPlayerGameInput:getSelectedRtsLayer()
         return self.selectedRtsLayer
 end
-java_overload(HumanRTSPlayerGameInput, "getSelectedRtsLayer", 0)
+java_overload(HumanRTSPlayerGameInput, "getSelectedRtsLayer", 0, nil, "")
 
 
 function HumanRTSPlayerGameInput:setSelectedRtsLayer(selectedRtsLayer)
         self.selectedRtsLayer = selectedRtsLayer
 end
-java_overload(HumanRTSPlayerGameInput, "setSelectedRtsLayer", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CollidableDestroyableDamageableLayer")) end)
+java_overload(HumanRTSPlayerGameInput, "setSelectedRtsLayer", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CollidableDestroyableDamageableLayer")) end, "ClassOrInterfaceType:CollidableDestroyableDamageableLayer")
 
 return HumanRTSPlayerGameInput
 

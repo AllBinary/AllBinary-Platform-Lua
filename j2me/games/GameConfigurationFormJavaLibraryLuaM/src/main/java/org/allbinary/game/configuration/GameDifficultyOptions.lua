@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.configuration.GameDifficultyOptions"] = GameD
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -87,6 +88,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -97,22 +100,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -124,20 +149,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -192,7 +228,7 @@ end
 function GameDifficultyOptions:open()
         java_super(CommandForm, "open", 0)(self)
 end
-java_overload(GameDifficultyOptions, "open", 0)
+java_overload(GameDifficultyOptions, "open", 0, nil, "")
 
 
 -- throws Exception
@@ -200,7 +236,7 @@ function GameDifficultyOptions:close()
         java_super(CommandForm, "close", 0)(self)
         self:save()
 end
-java_overload(GameDifficultyOptions, "close", 0)
+java_overload(GameDifficultyOptions, "close", 0, nil, "")
 
 
 -- throws Exception
@@ -208,7 +244,7 @@ function GameDifficultyOptions:save()
         local gameDifficultyFactory = GameDifficultyFactory.getInstance()
         gameDifficultyFactory:setLevel(self:getSelectedId())
 end
-java_overload(GameDifficultyOptions, "save", 0)
+java_overload(GameDifficultyOptions, "save", 0, nil, "")
 
 
 function GameDifficultyOptions:initCommands(cmdListener)
@@ -217,7 +253,7 @@ function GameDifficultyOptions:initCommands(cmdListener)
         self:addCommand(gameCommandsFactory.CLOSE_AND_SHOW_GAME_CANVAS)
         self:setCommandListener(cmdListener)
 end
-java_overload(GameDifficultyOptions, "initCommands", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CommandListener")) end)
+java_overload(GameDifficultyOptions, "initCommands", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CommandListener")) end, "ClassOrInterfaceType:CommandListener")
 
 
 -- throws Exception
@@ -226,7 +262,7 @@ function GameDifficultyOptions:update()
         self:add(self.list, "Difficulty", Choice.EXCLUSIVE)
         java_super(CommandForm, "update", 0)(self)
 end
-java_overload(GameDifficultyOptions, "update", 0)
+java_overload(GameDifficultyOptions, "update", 0, nil, "")
 
 
 function GameDifficultyOptions:add(list, name, option)
@@ -236,7 +272,7 @@ function GameDifficultyOptions:add(list, name, option)
         end
         self.meUtil:appendItem(self, choiceGroup)
 end
-java_overload(GameDifficultyOptions, "add", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) and (java_a2 == nil or type(java_a2) == "string") and type(java_a3) == "number" end)
+java_overload(GameDifficultyOptions, "add", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) and (java_a2 == nil or type(java_a2) == "string") and type(java_a3) == "number" end, "ClassOrInterfaceType:BasicArrayList,ClassOrInterfaceType:String,INT:")
 
 
 function GameDifficultyOptions:getChoiceGroup(list, name, option)
@@ -252,21 +288,21 @@ function GameDifficultyOptions:getChoiceGroup(list, name, option)
         end
         return choiceGroup
 end
-java_overload(GameDifficultyOptions, "getChoiceGroup", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) and (java_a2 == nil or type(java_a2) == "string") and type(java_a3) == "number" end)
+java_overload(GameDifficultyOptions, "getChoiceGroup", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) and (java_a2 == nil or type(java_a2) == "string") and type(java_a3) == "number" end, "ClassOrInterfaceType:BasicArrayList,ClassOrInterfaceType:String,INT:")
 
 
 function GameDifficultyOptions:setSelectedId(id)
         local choiceGroup = self:get(0)
         choiceGroup:setSelectedIndex(id, true)
 end
-java_overload(GameDifficultyOptions, "setSelectedId", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(GameDifficultyOptions, "setSelectedId", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function GameDifficultyOptions:getSelectedId()
         local choiceGroup = self:get(0)
         return choiceGroup:getSelectedIndex()
 end
-java_overload(GameDifficultyOptions, "getSelectedId", 0)
+java_overload(GameDifficultyOptions, "getSelectedId", 0, nil, "")
 
 
 function GameDifficultyOptions:getSelectedText()
@@ -274,7 +310,7 @@ function GameDifficultyOptions:getSelectedText()
         local value = require("allbinary_java").number_value(tostring(choiceGroup:getString(choiceGroup:getSelectedIndex())), "intValue")
         return value
 end
-java_overload(GameDifficultyOptions, "getSelectedText", 0)
+java_overload(GameDifficultyOptions, "getSelectedText", 0, nil, "")
 
 return GameDifficultyOptions
 

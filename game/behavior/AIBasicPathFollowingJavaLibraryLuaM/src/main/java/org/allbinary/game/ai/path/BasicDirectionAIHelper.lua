@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.ai.path.BasicDirectionAIHelper"] = BasicDirec
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -99,7 +100,7 @@ end
 
 
 function BasicDirectionAIHelper:getAIKeyPressed(frame)
-        local angle = java_int(self.angleInfo:getAngleIncrementInfo():getFrameAngle(require("allbinary_java").number_value(frame, "intValue")))
+        local angle = ((java_int(self.angleInfo:getAngleIncrementInfo():getFrameAngle(require("allbinary_java").number_value(frame, "intValue"))) + 0x8000 & 0xFFFF) - 0x8000)
         if not rawequal(self.angleInfo:getAngle(), angle) then
             return self:turnAI(require("allbinary_java").number_value(frame, "intValue"))
         else

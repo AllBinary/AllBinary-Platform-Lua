@@ -18,9 +18,10 @@ package.loaded["org.allbinary.math.AngleFactory"] = AngleFactory
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -56,8 +57,10 @@ end
 
 local function java_new_array(default, size, ...)
     local array = {n = size}
-    for index = 1, size do
-        if select("#", ...) > 0 then array[index] = java_new_array(default, ...) else array[index] = default end
+    if select("#", ...) > 0 then
+        for index = 1, size do array[index] = java_new_array(default, ...) end
+    else
+        for index = 1, size do array[index] = default end
     end
     return array
 end
@@ -95,7 +98,7 @@ function AngleFactory:_init_fields()
     self.TOTAL_ANGLE = 360
     self.QUARTER_TOTAL_ANGLE = 90
     self.angleArray = java_new_array(nil, self.TOTAL_ANGLE)
-    self.NEGATIVE_ONE = -1
+    self.NEGATIVE_ONE = ((java_int(-1) + 0x8000 & 0xFFFF) - 0x8000)
     self.NOT_ANGLE = NamedAngle.new(self.NEGATIVE_ONE, CommonStrings.getInstance().EMPTY)
     if self.DOWN == nil then self.DOWN = nil end
     if self.UP == nil then self.UP = nil end
@@ -113,26 +116,26 @@ end
 function AngleFactory._jinit(self)
     AngleFactory._init_fields(self)
         local commonPhoneStrings = CommonPhoneStrings.getInstance()
-        local total = (self.angleArray.n or #self.angleArray)
-        self.UP = NamedAngle.new(0, commonPhoneStrings.UP)
+        local total = ((java_int((self.angleArray.n or #self.angleArray)) + 0x8000 & 0xFFFF) - 0x8000)
+        self.UP = NamedAngle.new(((java_int(0) + 0x8000 & 0xFFFF) - 0x8000), commonPhoneStrings.UP)
         self.angleArray[1] = self.UP
         for index = 1, 90 - 1 do
-            self.angleArray[index + 1] = Angle.new(index)
+            self.angleArray[index + 1] = Angle.new(((java_int(index) + 0x8000 & 0xFFFF) - 0x8000))
         end
-        self.RIGHT = NamedAngle.new(90, commonPhoneStrings.RIGHT)
+        self.RIGHT = NamedAngle.new(((java_int(90) + 0x8000 & 0xFFFF) - 0x8000), commonPhoneStrings.RIGHT)
         self.angleArray[91] = self.RIGHT
         for index = 91, 180 - 1 do
-            self.angleArray[index + 1] = Angle.new(index)
+            self.angleArray[index + 1] = Angle.new(((java_int(index) + 0x8000 & 0xFFFF) - 0x8000))
         end
-        self.DOWN = NamedAngle.new(180, commonPhoneStrings.DOWN)
+        self.DOWN = NamedAngle.new(((java_int(180) + 0x8000 & 0xFFFF) - 0x8000), commonPhoneStrings.DOWN)
         self.angleArray[181] = self.DOWN
         for index = 181, 270 - 1 do
-            self.angleArray[index + 1] = Angle.new(index)
+            self.angleArray[index + 1] = Angle.new(((java_int(index) + 0x8000 & 0xFFFF) - 0x8000))
         end
-        self.LEFT = NamedAngle.new(270, commonPhoneStrings.LEFT)
+        self.LEFT = NamedAngle.new(((java_int(270) + 0x8000 & 0xFFFF) - 0x8000), commonPhoneStrings.LEFT)
         self.angleArray[271] = self.LEFT
         for index = 271, total - 1 do
-            self.angleArray[index + 1] = Angle.new(index)
+            self.angleArray[index + 1] = Angle.new(((java_int(index) + 0x8000 & 0xFFFF) - 0x8000))
         end
     return self
 end
@@ -173,7 +176,7 @@ function AngleFactory.main(args)
         local stringMaker = StringMaker.new()
         local angleFactory = AngleFactory.getInstance()
         for index = 0, 360 - 1 do
-            stringMaker:appendint(index):append(CommonSeps.getInstance().FORWARD_SLASH):appendshort(java_int(angleFactory:getClosestDirection(index):getValue())):append(CommonSeps.getInstance().NEW_LINE)
+            stringMaker:appendint(index):append(CommonSeps.getInstance().FORWARD_SLASH):appendshort(((java_int(angleFactory:getClosestDirection(index):getValue()) + 0x8000 & 0xFFFF) - 0x8000)):append(CommonSeps.getInstance().NEW_LINE)
         end
         LogUtil.getInstance():putF(tostring(stringMaker), "main", "main")
 end

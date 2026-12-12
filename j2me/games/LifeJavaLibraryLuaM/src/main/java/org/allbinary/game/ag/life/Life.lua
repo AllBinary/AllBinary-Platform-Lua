@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.ag.life.Life"] = Life
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -76,7 +77,7 @@ end
 
 function Life.createLife()
         local try_ok, try_error, try_value = pcall(function()
-            do return "__jreturn", Life.new(0, 0) end
+            do return "__jreturn", Life.new(((java_int(0) + 0x8000 & 0xFFFF) - 0x8000), ((java_int(0) + 0x8000 & 0xFFFF) - 0x8000)) end
         end)
         if not try_ok then
             local e = try_error
@@ -123,7 +124,7 @@ end
 function Life:add(lives)
         if not (self:reachedLimit()) then
             if self.lives + lives <= self:getMaxlives() then
-                self.lives = (self.lives + lives)
+                self.lives = ((java_int((self.lives + lives)) + 0x8000 & 0xFFFF) - 0x8000)
             else
                 self.lives = self:getMaxlives()
             end
@@ -157,7 +158,7 @@ end
 function Life:deaths(lives)
         if not (self:reachedLimit()) then
             if self.lives - lives >= 0 then
-                self.lives = (self.lives - lives)
+                self.lives = ((java_int((self.lives - lives)) + 0x8000 & 0xFFFF) - 0x8000)
             else
                 self.lives = 0
             end

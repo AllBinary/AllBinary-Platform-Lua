@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.layer.AllBinaryTiledLayer"] = AllBinaryTiledL
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -82,6 +83,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -92,22 +95,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -119,20 +144,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -214,7 +250,7 @@ function AllBinaryTiledLayer:setCells(mapTwoDArray)
             end
         end
 end
-java_overload(AllBinaryTiledLayer, "setCells", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) end)
+java_overload(AllBinaryTiledLayer, "setCells", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) end, "ArrayType:[ArrayType:")
 
 
 function AllBinaryTiledLayer:updateCells(mapTwoDArray, fromTileId, toTileId)
@@ -229,106 +265,106 @@ function AllBinaryTiledLayer:updateCells(mapTwoDArray, fromTileId, toTileId)
             end
         end
 end
-java_overload(AllBinaryTiledLayer, "updateCells", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and type(java_a2) == "number" and type(java_a3) == "number" end)
+java_overload(AllBinaryTiledLayer, "updateCells", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) and type(java_a2) == "number" and type(java_a3) == "number" end, "ArrayType:[ArrayType:,INT:,INT:")
 
 
 function AllBinaryTiledLayer:getName()
         return (getmetatable(self).javaClassName or getmetatable(self).className)
 end
-java_overload(AllBinaryTiledLayer, "getName", 0)
+java_overload(AllBinaryTiledLayer, "getName", 0, nil, "")
 
 
 function AllBinaryTiledLayer:paint(graphics)
 end
-java_overload(AllBinaryTiledLayer, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(AllBinaryTiledLayer, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function AllBinaryTiledLayer:paintThreed(graphics)
 end
-java_overload(AllBinaryTiledLayer, "paintThreed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(AllBinaryTiledLayer, "paintThreed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function AllBinaryTiledLayer:getX2()
         return self.x + self:getWidth()
 end
-java_overload(AllBinaryTiledLayer, "getX2", 0)
+java_overload(AllBinaryTiledLayer, "getX2", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getY2()
         return self.y + self:getHeight()
 end
-java_overload(AllBinaryTiledLayer, "getY2", 0)
+java_overload(AllBinaryTiledLayer, "getY2", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getZ2()
         return java_int((self.z + self:getDepth()))
 end
-java_overload(AllBinaryTiledLayer, "getZ2", 0)
+java_overload(AllBinaryTiledLayer, "getZ2", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getCellWidth()
         return self.cellWidth
 end
-java_overload(AllBinaryTiledLayer, "getCellWidth", 0)
+java_overload(AllBinaryTiledLayer, "getCellWidth", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getCellHeight()
         return self.cellHeight
 end
-java_overload(AllBinaryTiledLayer, "getCellHeight", 0)
+java_overload(AllBinaryTiledLayer, "getCellHeight", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getCell(col, row)
         return -1
 end
-java_overload(AllBinaryTiledLayer, "getCell", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(AllBinaryTiledLayer, "getCell", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 function AllBinaryTiledLayer:getColumns()
         return -1
 end
-java_overload(AllBinaryTiledLayer, "getColumns", 0)
+java_overload(AllBinaryTiledLayer, "getColumns", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getRows()
         return -1
 end
-java_overload(AllBinaryTiledLayer, "getRows", 0)
+java_overload(AllBinaryTiledLayer, "getRows", 0, nil, "")
 
 
 function AllBinaryTiledLayer:setCell(col, row, tileIndex)
 end
-java_overload(AllBinaryTiledLayer, "setCell", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "number" end)
+java_overload(AllBinaryTiledLayer, "setCell", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "number" end, "INT:,INT:,INT:")
 
 
 function AllBinaryTiledLayer:getHalfWidth()
         return self.halfWidth
 end
-java_overload(AllBinaryTiledLayer, "getHalfWidth", 0)
+java_overload(AllBinaryTiledLayer, "getHalfWidth", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getHalfHeight()
         return self.halfHeight
 end
-java_overload(AllBinaryTiledLayer, "getHalfHeight", 0)
+java_overload(AllBinaryTiledLayer, "getHalfHeight", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getDataId()
         return self.dataId
 end
-java_overload(AllBinaryTiledLayer, "getDataId", 0)
+java_overload(AllBinaryTiledLayer, "getDataId", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getHalfCellWidth()
         return self.halfCellWidth
 end
-java_overload(AllBinaryTiledLayer, "getHalfCellWidth", 0)
+java_overload(AllBinaryTiledLayer, "getHalfCellWidth", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getHalfCellHeight()
         return self.halfCellHeight
 end
-java_overload(AllBinaryTiledLayer, "getHalfCellHeight", 0)
+java_overload(AllBinaryTiledLayer, "getHalfCellHeight", 0, nil, "")
 
 
 function AllBinaryTiledLayer:isOnTileLayer(column, row)
@@ -338,13 +374,13 @@ function AllBinaryTiledLayer:isOnTileLayer(column, row)
             return false
         end
 end
-java_overload(AllBinaryTiledLayer, "isOnTileLayer", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(AllBinaryTiledLayer, "isOnTileLayer", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 function AllBinaryTiledLayer:getAnimatedTile(animationTileIndex)
         return animationTileIndex
 end
-java_overload(AllBinaryTiledLayer, "getAnimatedTile", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(AllBinaryTiledLayer, "getAnimatedTile", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 return AllBinaryTiledLayer
 

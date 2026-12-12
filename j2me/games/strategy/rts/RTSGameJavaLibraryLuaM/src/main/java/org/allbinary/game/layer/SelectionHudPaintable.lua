@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.layer.SelectionHudPaintable"] = SelectionHudP
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -90,6 +91,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -100,22 +103,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -191,7 +216,7 @@ function SelectionHudPaintable:updateMeasurement(graphics)
         self:setHeight(commonButtons.STANDARD_BUTTON_SIZE + font:getHeight())
         self.myFontProcessor = MyFontProcessor.getInstance()
 end
-java_overload(SelectionHudPaintable, "updateMeasurement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(SelectionHudPaintable, "updateMeasurement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function SelectionHudPaintable:update()
@@ -204,96 +229,96 @@ function SelectionHudPaintable:update()
         self.imageX = self:getWidth() + touchButtonLocationHelper:getColumnsRemainderHalf() - 10
         self.myFontProcessor = self.updateMyFontProcessor
 end
-java_overload(SelectionHudPaintable, "update", 0)
+java_overload(SelectionHudPaintable, "update", 0, nil, "")
 
 
 function SelectionHudPaintable:updateSelectionInfo()
 end
-java_overload(SelectionHudPaintable, "updateSelectionInfo", 0)
+java_overload(SelectionHudPaintable, "updateSelectionInfo", 0, nil, "")
 
 
 function SelectionHudPaintable:updateInfo()
 end
-java_overload(SelectionHudPaintable, "updateInfo", 0)
+java_overload(SelectionHudPaintable, "updateInfo", 0, nil, "")
 
 
 function SelectionHudPaintable:getPrimitiveLongUtil()
         return self.primitiveLongUtil
 end
-java_overload(SelectionHudPaintable, "getPrimitiveLongUtil", 0)
+java_overload(SelectionHudPaintable, "getPrimitiveLongUtil", 0, nil, "")
 
 
 function SelectionHudPaintable:setAnimationInterface(animationInterface)
         self.animationInterface = animationInterface
 end
-java_overload(SelectionHudPaintable, "setAnimationInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Animation")) end)
+java_overload(SelectionHudPaintable, "setAnimationInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Animation")) end, "ClassOrInterfaceType:Animation")
 
 
 function SelectionHudPaintable:getAnimationInterface()
         return self.animationInterface
 end
-java_overload(SelectionHudPaintable, "getAnimationInterface", 0)
+java_overload(SelectionHudPaintable, "getAnimationInterface", 0, nil, "")
 
 
 function SelectionHudPaintable:setName(name)
         self.name_f = name
 end
-java_overload(SelectionHudPaintable, "setName", 1, function(java_a1) return true and (java_a1 == nil or type(java_a1) == "string") end)
+java_overload(SelectionHudPaintable, "setName", 1, function(java_a1) return true and (java_a1 == nil or type(java_a1) == "string") end, "ClassOrInterfaceType:String")
 
 
 function SelectionHudPaintable:getName()
         return self.name_f
 end
-java_overload(SelectionHudPaintable, "getName", 0)
+java_overload(SelectionHudPaintable, "getName", 0, nil, "")
 
 
 function SelectionHudPaintable:setBasicColorP(basicColor)
         self.basicColor = basicColor
         self:setColor(require("allbinary_java").number_value(basicColor, "intValue"))
 end
-java_overload(SelectionHudPaintable, "setBasicColorP", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicColor")) end)
+java_overload(SelectionHudPaintable, "setBasicColorP", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicColor")) end, "ClassOrInterfaceType:BasicColor")
 
 
 function SelectionHudPaintable:getBasicColorP()
         return self.basicColor
 end
-java_overload(SelectionHudPaintable, "getBasicColorP", 0)
+java_overload(SelectionHudPaintable, "getBasicColorP", 0, nil, "")
 
 
 function SelectionHudPaintable:setColor(color)
         self.color = color
 end
-java_overload(SelectionHudPaintable, "setColor", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(SelectionHudPaintable, "setColor", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function SelectionHudPaintable:getColor()
         return self.color
 end
-java_overload(SelectionHudPaintable, "getColor", 0)
+java_overload(SelectionHudPaintable, "getColor", 0, nil, "")
 
 
 function SelectionHudPaintable:getWidth()
         return self.width
 end
-java_overload(SelectionHudPaintable, "getWidth", 0)
+java_overload(SelectionHudPaintable, "getWidth", 0, nil, "")
 
 
 function SelectionHudPaintable:setHeight(height)
         self.height = height
 end
-java_overload(SelectionHudPaintable, "setHeight", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(SelectionHudPaintable, "setHeight", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function SelectionHudPaintable:getHeight()
         return self.height
 end
-java_overload(SelectionHudPaintable, "getHeight", 0)
+java_overload(SelectionHudPaintable, "getHeight", 0, nil, "")
 
 
 function SelectionHudPaintable:getX()
         return self.x
 end
-java_overload(SelectionHudPaintable, "getX", 0)
+java_overload(SelectionHudPaintable, "getX", 0, nil, "")
 
 
 function SelectionHudPaintable:paint(graphics)
@@ -303,7 +328,7 @@ function SelectionHudPaintable:paint(graphics)
         graphics:setColor(self:getColor())
         graphics:drawString(self:getName(), self.textX, self.y, 0)
 end
-java_overload(SelectionHudPaintable, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(SelectionHudPaintable, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 return SelectionHudPaintable
 

@@ -18,9 +18,10 @@ package.loaded["org.allbinary.canvas.RunnableCanvas"] = RunnableCanvas
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -93,6 +94,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -103,22 +106,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -209,7 +234,7 @@ end
 function RunnableCanvas:initCommands(cmdListener)
         self.logUtil:putF(self.commonStrings.NOT_IMPLEMENTED, self, "initCommands")
 end
-java_overload(RunnableCanvas, "initCommands", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CommandListener")) end)
+java_overload(RunnableCanvas, "initCommands", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CommandListener")) end, "ClassOrInterfaceType:CommandListener")
 
 
 function RunnableCanvas:isMainCanvas()
@@ -219,13 +244,13 @@ function RunnableCanvas:isMainCanvas()
             return false
         end
 end
-java_overload(RunnableCanvas, "isMainCanvas", 0)
+java_overload(RunnableCanvas, "isMainCanvas", 0, nil, "")
 
 
 function RunnableCanvas:setThread(thread)
         self.thread = thread
 end
-java_overload(RunnableCanvas, "setThread", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Thread")) end)
+java_overload(RunnableCanvas, "setThread", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Thread")) end, "ClassOrInterfaceType:Thread")
 
 
 function RunnableCanvas:setRunning(running)
@@ -238,7 +263,7 @@ function RunnableCanvas:setRunning(running)
         end
         self.logUtil:putF(tostring(StringMaker.new():append(self.IS_RUNNING):appendboolean(self.running)), self, self.SET_RUNNING)
 end
-java_overload(RunnableCanvas, "setRunning", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(RunnableCanvas, "setRunning", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function RunnableCanvas:isRunning()
@@ -258,13 +283,13 @@ function RunnableCanvas:isRunning()
             return false
         end
 end
-java_overload(RunnableCanvas, "isRunning", 0)
+java_overload(RunnableCanvas, "isRunning", 0, nil, "")
 
 
 function RunnableCanvas:getLoopTimeHelperP()
         return self.loopTimeHelper
 end
-java_overload(RunnableCanvas, "getLoopTimeHelperP", 0)
+java_overload(RunnableCanvas, "getLoopTimeHelperP", 0, nil, "")
 
 
 function RunnableCanvas:setWait(wait)
@@ -272,25 +297,25 @@ function RunnableCanvas:setWait(wait)
         self.pauseWait = wait * 3
         self.logUtil:putF(tostring(StringMaker.new():append("setWait - delay: "):appendint(java_int(self.loopTimeHelper.delay))), self, self.commonStrings.CONSTRUCTOR)
 end
-java_overload(RunnableCanvas, "setWait", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(RunnableCanvas, "setWait", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function RunnableCanvas:getWait()
         return self.loopTimeHelper.delay
 end
-java_overload(RunnableCanvas, "getWait", 0)
+java_overload(RunnableCanvas, "getWait", 0, nil, "")
 
 
 function RunnableCanvas:setCurrentThread()
         self.currentThread = require("java.lang.Thread").currentThread()
 end
-java_overload(RunnableCanvas, "setCurrentThread", 0)
+java_overload(RunnableCanvas, "setCurrentThread", 0, nil, "")
 
 
 function RunnableCanvas:setCurrentThreadFake()
         self.currentThread = self.thread
 end
-java_overload(RunnableCanvas, "setCurrentThreadFake", 0)
+java_overload(RunnableCanvas, "setCurrentThreadFake", 0, nil, "")
 
 
 function RunnableCanvas:showNotify()
@@ -303,7 +328,7 @@ function RunnableCanvas:showNotify()
             self.logUtil:put(self.commonStrings.EXCEPTION, self, "showNotify", e)
         end
 end
-java_overload(RunnableCanvas, "showNotify", 0)
+java_overload(RunnableCanvas, "showNotify", 0, nil, "")
 
 
 -- throws Exception
@@ -314,7 +339,7 @@ function RunnableCanvas:stopWaiting()
         end
         self:repaint()
 end
-java_overload(RunnableCanvas, "stopWaiting", 0)
+java_overload(RunnableCanvas, "stopWaiting", 0, nil, "")
 
 
 -- throws Exception
@@ -327,27 +352,27 @@ function RunnableCanvas:waitOnNotify(wait)
             end
         end
 end
-java_overload(RunnableCanvas, "waitOnNotify", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(RunnableCanvas, "waitOnNotify", 1, function(java_a1) return true and type(java_a1) == "number" end, "LONG:")
 
 
 -- throws Exception
 function RunnableCanvas:processSleep()
         require("java.lang.Thread").sleep(self.pauseWait)
 end
-java_overload(RunnableCanvas, "processSleep", 0)
+java_overload(RunnableCanvas, "processSleep", 0, nil, "")
 
 
 function RunnableCanvas:isPausable()
         return false
 end
-java_overload(RunnableCanvas, "isPausable", 0)
+java_overload(RunnableCanvas, "isPausable", 0, nil, "")
 
 
 -- throws Exception
 function RunnableCanvas:processGameSleep(sleep)
         require("java.lang.Thread").sleep(sleep)
 end
-java_overload(RunnableCanvas, "processGameSleep", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(RunnableCanvas, "processGameSleep", 1, function(java_a1) return true and type(java_a1) == "number" end, "LONG:")
 
 
 -- throws Exception
@@ -378,31 +403,31 @@ function RunnableCanvas:processLoopSleep()
             self:processGameSleep(wait - elapsedTime)
         end
 end
-java_overload(RunnableCanvas, "processLoopSleep", 0)
+java_overload(RunnableCanvas, "processLoopSleep", 0, nil, "")
 
 
 function RunnableCanvas:isSingleThread()
         return false
 end
-java_overload(RunnableCanvas, "isSingleThread", 0)
+java_overload(RunnableCanvas, "isSingleThread", 0, nil, "")
 
 
 function RunnableCanvas:run()
         self:setCurrentThread()
 end
-java_overload(RunnableCanvas, "run", 0)
+java_overload(RunnableCanvas, "run", 0, nil, "")
 
 
 -- throws Exception
 function RunnableCanvas:end2()
 end
-java_overload(RunnableCanvas, "end2", 0)
+java_overload(RunnableCanvas, "end2", 0, nil, "")
 
 
 function RunnableCanvas:getType()
         return -1
 end
-java_overload(RunnableCanvas, "getType", 0)
+java_overload(RunnableCanvas, "getType", 0, nil, "")
 
 return RunnableCanvas
 

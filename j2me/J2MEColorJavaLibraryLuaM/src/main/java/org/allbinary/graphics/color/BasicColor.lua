@@ -18,9 +18,10 @@ package.loaded["org.allbinary.graphics.color.BasicColor"] = BasicColor
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -86,16 +87,16 @@ function BasicColor._jinit(self, alphaValue, value, name)
             tempValue = value
         end
         local alphaInt = ((((tempValue) // (1 << (24)))) & 255)
-        self.alpha = alphaInt
+        self.alpha = ((java_int(alphaInt) + 0x8000 & 0xFFFF) - 0x8000)
         self.alphaComponent = ((alphaInt + 0.0)) / 255.0
         local redInt = ((((tempValue) // (1 << (16)))) & 255)
-        self.red = redInt
+        self.red = ((java_int(redInt) + 0x8000 & 0xFFFF) - 0x8000)
         self.redComponent = ((redInt + 0.0)) / 255.0
         local greenInt = ((((tempValue) // (1 << (8)))) & 255)
-        self.green = greenInt
+        self.green = ((java_int(greenInt) + 0x8000 & 0xFFFF) - 0x8000)
         self.greenComponent = ((greenInt + 0.0)) / 255.0
         local blueInt = ((tempValue) & 255)
-        self.blue = blueInt
+        self.blue = ((java_int(blueInt) + 0x8000 & 0xFFFF) - 0x8000)
         self.blueComponent = ((blueInt + 0.0)) / 255.0
         self.value = tempValue
     return self

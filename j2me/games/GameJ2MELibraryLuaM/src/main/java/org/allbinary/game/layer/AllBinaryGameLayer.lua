@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.layer.AllBinaryGameLayer"] = AllBinaryGameLay
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -111,6 +112,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -121,22 +124,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -148,20 +173,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -224,45 +260,45 @@ end
 function AllBinaryGameLayer:set(gl)
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(AllBinaryGameLayer, "set", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GL")) end)
+java_overload(AllBinaryGameLayer, "set", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GL")) end, "ClassOrInterfaceType:GL")
 
 
 function AllBinaryGameLayer:move()
 end
-java_overload(AllBinaryGameLayer, "move", 0)
+java_overload(AllBinaryGameLayer, "move", 0, nil, "")
 
 
 function AllBinaryGameLayer:getGameKeyEventList()
         return self.gameKeyEventList
 end
-java_overload(AllBinaryGameLayer, "getGameKeyEventList", 0)
+java_overload(AllBinaryGameLayer, "getGameKeyEventList", 0, nil, "")
 
 
 -- throws Exception
 function AllBinaryGameLayer:processInput(allBinaryLayerManager)
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(AllBinaryGameLayer, "processInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(AllBinaryGameLayer, "processInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 -- throws Exception
 function AllBinaryGameLayer:processTick(allBinaryLayerManager)
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(AllBinaryGameLayer, "processTick", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(AllBinaryGameLayer, "processTick", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 function AllBinaryGameLayer:onEvent(eventObject)
         ForcedLogUtil.log(EventStrings.getInstance().PERFORMANCE_MESSAGE, self)
 end
-java_overload(AllBinaryGameLayer, "onEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryEventObject")) end)
+java_overload(AllBinaryGameLayer, "onEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryEventObject")) end, "ClassOrInterfaceType:AllBinaryEventObject")
 
 
 -- throws Exception
 function AllBinaryGameLayer:onViewPositionChangeEvent()
         self:onChangeEvent(self.viewPositionEvent)
 end
-java_overload(AllBinaryGameLayer, "onViewPositionChangeEvent", 0)
+java_overload(AllBinaryGameLayer, "onViewPositionChangeEvent", 0, nil, "")
 
 
 -- throws Exception
@@ -273,13 +309,13 @@ function AllBinaryGameLayer:onChangeEvent(layerManagerEvent)
             self:setVisible(false)
         end
 end
-java_overload(AllBinaryGameLayer, "onChangeEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "ViewPositionEvent")) end)
+java_overload(AllBinaryGameLayer, "onChangeEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "ViewPositionEvent")) end, "ClassOrInterfaceType:ViewPositionEvent")
 
 
 function AllBinaryGameLayer:paintFirst(graphics)
         self.paintable:paint(graphics)
 end
-java_overload(AllBinaryGameLayer, "paintFirst", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(AllBinaryGameLayer, "paintFirst", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function AllBinaryGameLayer:paintDebug(graphics)
@@ -289,21 +325,21 @@ function AllBinaryGameLayer:paintDebug(graphics)
         self.basicSetColorUtil:setBasicColorP(graphics, self.RED)
         graphics:drawRect(viewX, viewY, self:getWidth(), self:getHeight())
 end
-java_overload(AllBinaryGameLayer, "paintDebug", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(AllBinaryGameLayer, "paintDebug", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function AllBinaryGameLayer:setWidth(width)
         java_super(AllBinaryLayer, "setLayerWidth", 1)(self, width)
         self:setHalfWidth(((width) // (1 << (1))))
 end
-java_overload(AllBinaryGameLayer, "setWidth", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(AllBinaryGameLayer, "setWidth", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function AllBinaryGameLayer:setHeight(height)
         java_super(AllBinaryLayer, "setLayerHeight", 1)(self, height)
         self:setHalfHeight(((height) // (1 << (1))))
 end
-java_overload(AllBinaryGameLayer, "setHeight", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(AllBinaryGameLayer, "setHeight", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 return AllBinaryGameLayer
 

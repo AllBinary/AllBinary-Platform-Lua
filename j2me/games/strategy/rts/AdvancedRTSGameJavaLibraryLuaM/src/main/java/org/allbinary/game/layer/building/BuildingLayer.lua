@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.layer.building.BuildingLayer"] = BuildingLaye
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -125,6 +126,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -135,22 +138,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -162,20 +187,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -263,7 +299,7 @@ function BuildingLayer:initVisibility(rtsPlayerLayerInterface)
         end
         java_super(AdvancedRTSGameLayer, "initVisibility", 1)(self, rtsPlayerLayerInterface)
 end
-java_overload(BuildingLayer, "initVisibility", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSPlayerLayerInterface")) end)
+java_overload(BuildingLayer, "initVisibility", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSPlayerLayerInterface")) end, "ClassOrInterfaceType:RTSPlayerLayerInterface")
 
 
 -- throws Exception
@@ -271,7 +307,7 @@ function BuildingLayer:construct(rtsPlayerLayerInterface)
         java_super(AdvancedRTSGameLayer, "construct", 1)(self, rtsPlayerLayerInterface)
         TrackingEventHandler.getInstance():addListenerInterface(self)
 end
-java_overload(BuildingLayer, "construct", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSPlayerLayerInterface")) end)
+java_overload(BuildingLayer, "construct", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSPlayerLayerInterface")) end, "ClassOrInterfaceType:RTSPlayerLayerInterface")
 
 
 function BuildingLayer:onMovement(trackingEvent)
@@ -287,7 +323,7 @@ function BuildingLayer:onMovement(trackingEvent)
             self.logUtil:put(self.commonStrings.EXCEPTION, self, "onMovement", e)
         end
 end
-java_overload(BuildingLayer, "onMovement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "TrackingEvent")) end)
+java_overload(BuildingLayer, "onMovement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "TrackingEvent")) end, "ClassOrInterfaceType:TrackingEvent")
 
 
 -- throws Exception
@@ -319,20 +355,20 @@ function BuildingLayer:processBuiltTick(allBinaryLayerManager)
         end
         self.indexedButShouldBeRotationAnimationInterface:nextFrame()
 end
-java_overload(BuildingLayer, "processBuiltTick", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(BuildingLayer, "processBuiltTick", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 function BuildingLayer:calculateEfficiency()
         return self.efficiencyPerLevel
 end
-java_overload(BuildingLayer, "calculateEfficiency", 0)
+java_overload(BuildingLayer, "calculateEfficiency", 0, nil, "")
 
 
 function BuildingLayer:getCost()
         local total = RTSLayerUtil.getInstance():getCostExponential(java_int((self:getLevel() * self:getBuildingLevelCost())))
         return total
 end
-java_overload(BuildingLayer, "getCost", 0)
+java_overload(BuildingLayer, "getCost", 0, nil, "")
 
 
 function BuildingLayer:getDowngradeCost()
@@ -340,14 +376,14 @@ function BuildingLayer:getDowngradeCost()
         self.logUtil:putF(require("allbinary_java").to_string("Cost: ") .. require("allbinary_java").to_string(downgradeCost), self, "getDowngradeCost")
         return java_idiv(downgradeCost * 9, 10)
 end
-java_overload(BuildingLayer, "getDowngradeCost", 0)
+java_overload(BuildingLayer, "getDowngradeCost", 0, nil, "")
 
 
 function BuildingLayer:getUpgradeCost()
         local upgradeCost = RTSLayerUtil.getInstance():getCostExponential(java_int(((self:getLevel() + 1) * self:getBuildingLevelCost())))
         return upgradeCost
 end
-java_overload(BuildingLayer, "getUpgradeCost", 0)
+java_overload(BuildingLayer, "getUpgradeCost", 0, nil, "")
 
 
 function BuildingLayer:downgrade()
@@ -356,7 +392,7 @@ function BuildingLayer:downgrade()
         self:setEfficiency(self:getEfficiency() - self:calculateEfficiency())
         self:getHealthInterface():setMaxHealth(self:getHealthInterface():getMaxHealth() - ((self:getLevel() + 1) * 100))
 end
-java_overload(BuildingLayer, "downgrade", 0)
+java_overload(BuildingLayer, "downgrade", 0, nil, "")
 
 
 function BuildingLayer:upgrade()
@@ -365,43 +401,43 @@ function BuildingLayer:upgrade()
         self:setEfficiency(self:getEfficiency() + self:calculateEfficiency())
         self:getHealthInterface():setMaxHealth(self:getHealthInterface():getMaxHealth() + (self:getLevel() * 100))
 end
-java_overload(BuildingLayer, "upgrade", 0)
+java_overload(BuildingLayer, "upgrade", 0, nil, "")
 
 
 function BuildingLayer:getBuildingLevelCost()
         return self.buildingLevelCost
 end
-java_overload(BuildingLayer, "getBuildingLevelCost", 0)
+java_overload(BuildingLayer, "getBuildingLevelCost", 0, nil, "")
 
 
 function BuildingLayer:setBuildingLevelCost(buildingLevelCost)
         self.buildingLevelCost = buildingLevelCost
 end
-java_overload(BuildingLayer, "setBuildingLevelCost", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(BuildingLayer, "setBuildingLevelCost", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function BuildingLayer:getProductivity()
         return self.productivity
 end
-java_overload(BuildingLayer, "getProductivity", 0)
+java_overload(BuildingLayer, "getProductivity", 0, nil, "")
 
 
 function BuildingLayer:setProductivity(productivity)
         self.productivity = productivity
 end
-java_overload(BuildingLayer, "setProductivity", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(BuildingLayer, "setProductivity", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function BuildingLayer:getEfficiency()
         return self.efficiency
 end
-java_overload(BuildingLayer, "getEfficiency", 0)
+java_overload(BuildingLayer, "getEfficiency", 0, nil, "")
 
 
 function BuildingLayer:setEfficiency(efficiency)
         self.efficiency = efficiency
 end
-java_overload(BuildingLayer, "setEfficiency", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(BuildingLayer, "setEfficiency", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 -- throws Exception
@@ -428,26 +464,26 @@ function BuildingLayer:generateMoveOutOfBuildAreaPaths()
             self.pathsHashtable:put(occupyGeographicMapCellPosition, pathsList)
         end
 end
-java_overload(BuildingLayer, "generateMoveOutOfBuildAreaPaths", 0)
+java_overload(BuildingLayer, "generateMoveOutOfBuildAreaPaths", 0, nil, "")
 
 
 function BuildingLayer:getMoveOutOfBuildAreaPath(geographicMapCellPosition)
         local pathsList = self.pathsHashtable:get(geographicMapCellPosition)
         return pathsList
 end
-java_overload(BuildingLayer, "getMoveOutOfBuildAreaPath", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) end)
+java_overload(BuildingLayer, "getMoveOutOfBuildAreaPath", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) end, "ClassOrInterfaceType:GeographicMapCellPosition")
 
 
 function BuildingLayer:getEndGeographicMapCellPositionList()
         return self.geographicMapCellPositionAreaBase:getSurroundingGeographicMapCellPositionList()
 end
-java_overload(BuildingLayer, "getEndGeographicMapCellPositionList", 0)
+java_overload(BuildingLayer, "getEndGeographicMapCellPositionList", 0, nil, "")
 
 
 function BuildingLayer:shouldHandleStartSameAsEnd()
         return false
 end
-java_overload(BuildingLayer, "shouldHandleStartSameAsEnd", 0)
+java_overload(BuildingLayer, "shouldHandleStartSameAsEnd", 0, nil, "")
 
 
 function BuildingLayer:paint(graphics)
@@ -457,7 +493,7 @@ function BuildingLayer:paint(graphics)
             self.healthBar:paint(graphics)
         end
 end
-java_overload(BuildingLayer, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(BuildingLayer, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 -- throws Exception
@@ -468,14 +504,14 @@ function BuildingLayer:damage(damage, damageType)
             self:getHealthInterface():damage(damage)
         end
 end
-java_overload(BuildingLayer, "damage", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(BuildingLayer, "damage", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 -- throws Exception
 function BuildingLayer:getDamage(damageType)
         return 0
 end
-java_overload(BuildingLayer, "getDamage", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(BuildingLayer, "getDamage", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function BuildingLayer:addVisibility()
@@ -485,7 +521,7 @@ function BuildingLayer:addVisibility()
         local surroundList = geographicMapCellPositionArea:getSurroundingGeographicMapCellPositionList()
         VisibleCellPositionsSingleton.getInstance():addStationaryCellPositions(surroundList)
 end
-java_overload(BuildingLayer, "addVisibility", 0)
+java_overload(BuildingLayer, "addVisibility", 0, nil, "")
 
 
 function BuildingLayer:removeVisibility()
@@ -494,7 +530,7 @@ function BuildingLayer:removeVisibility()
         local surroundList = self.geographicMapCellPositionAreaBase:getSurroundingGeographicMapCellPositionList()
         VisibleCellPositionsSingleton.getInstance():removeStationaryCellPositions(surroundList)
 end
-java_overload(BuildingLayer, "removeVisibility", 0)
+java_overload(BuildingLayer, "removeVisibility", 0, nil, "")
 
 
 -- throws Exception
@@ -524,7 +560,7 @@ function BuildingLayer:setDestroyed(destroyed)
             end
         end
 end
-java_overload(BuildingLayer, "setDestroyed", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(BuildingLayer, "setDestroyed", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function BuildingLayer:createHudPaintable()
@@ -533,20 +569,20 @@ function BuildingLayer:createHudPaintable()
         buildingInfoHudPaintable:setRtsLayer(self)
         return buildingInfoHudPaintable
 end
-java_overload(BuildingLayer, "createHudPaintable", 0)
+java_overload(BuildingLayer, "createHudPaintable", 0, nil, "")
 
 
 function BuildingLayer:getHudPaintable()
         local buildingInfoHudPaintable = BuildingInfoHudPaintable.getInstance()
         return buildingInfoHudPaintable
 end
-java_overload(BuildingLayer, "getHudPaintable", 0)
+java_overload(BuildingLayer, "getHudPaintable", 0, nil, "")
 
 
 function BuildingLayer:getType()
         return BuildingLayer.getStaticType()
 end
-java_overload(BuildingLayer, "getType", 0)
+java_overload(BuildingLayer, "getType", 0, nil, "")
 
 
 function BuildingLayer.getStaticType()
@@ -557,13 +593,13 @@ end
 function BuildingLayer:getRotationAnimationInterface()
         return java_super(AdvancedRTSGameLayer, "getRotationAnimationInterface", 0)(self)
 end
-java_overload(BuildingLayer, "getRotationAnimationInterface", 0)
+java_overload(BuildingLayer, "getRotationAnimationInterface", 0, nil, "")
 
 
 function BuildingLayer:setFrame(index)
         java_super(AdvancedRTSGameLayer, "setFrame", 1)(self, index)
 end
-java_overload(BuildingLayer, "setFrame", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(BuildingLayer, "setFrame", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 return BuildingLayer
 

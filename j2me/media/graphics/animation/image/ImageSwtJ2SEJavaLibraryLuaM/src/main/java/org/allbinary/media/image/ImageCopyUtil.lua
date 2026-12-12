@@ -18,9 +18,10 @@ package.loaded["org.allbinary.media.image.ImageCopyUtil"] = ImageCopyUtil
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -50,8 +51,10 @@ local SwtOpenGLESImageBridge = java_lazy("org.allbinary.media.image.SwtOpenGLESI
 
 local function java_new_array(default, size, ...)
     local array = {n = size}
-    for index = 1, size do
-        if select("#", ...) > 0 then array[index] = java_new_array(default, ...) else array[index] = default end
+    if select("#", ...) > 0 then
+        for index = 1, size do array[index] = java_new_array(default, ...) end
+    else
+        for index = 1, size do array[index] = default end
     end
     return array
 end
@@ -303,8 +306,8 @@ function ImageCopyUtil:createImageScale(originalImage, canvasScale, resize)
         if image:isMutable() then
             local originalImageData = (originalImage:getImage()):getImageData()
             local mutableImage2 = image
-            local halfWidthDelta = (newWidth - originalImage:getWidth()) / 2
-            local halfHeightDelta = (newHeight - originalImage:getHeight()) / 2
+            local halfWidthDelta = java_idiv((newWidth - originalImage:getWidth()), 2)
+            local halfHeightDelta = java_idiv((newHeight - originalImage:getHeight()), 2)
             local originalPixelArray = java_typed_array("I", java_new_array(0, originalImage:getWidth() * originalImage:getHeight()))
             local newPixelArray = java_typed_array("I", java_new_array(0, image:getWidth() * image:getHeight()))
             local width = originalImage:getWidth()
@@ -322,8 +325,8 @@ function ImageCopyUtil:createImageScale(originalImage, canvasScale, resize)
         else
             local originalImmutableImage = image
             local originalImageData = (originalImage:getImage()):getImageData()
-            local halfWidthDelta = (newWidth - originalImage:getWidth()) / 2
-            local halfHeightDelta = (newHeight - originalImage:getHeight()) / 2
+            local halfWidthDelta = java_idiv((newWidth - originalImage:getWidth()), 2)
+            local halfHeightDelta = java_idiv((newHeight - originalImage:getHeight()), 2)
             local originalPixelArray = java_typed_array("I", java_new_array(0, originalImage:getWidth() * originalImage:getHeight()))
             local newPixelArray = java_typed_array("I", java_new_array(0, image:getWidth() * image:getHeight()))
             local width = originalImage:getWidth()

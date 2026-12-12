@@ -18,9 +18,10 @@ package.loaded["org.allbinary.animation.image.PooledImageArrayRotationAnimationF
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -74,7 +75,7 @@ end
 -- throws Exception
 function PooledImageArrayRotationAnimationFactory.createFactory(image, animationBehaviorFactory)
         local totalAngle = java_int(AngleFactory.getInstance().TOTAL_ANGLE)
-        local angleIncrement = (totalAngle / GameConfigurationCentral.getInstance():getGameControlFidelity())
+        local angleIncrement = (java_idiv(totalAngle, GameConfigurationCentral.getInstance():getGameControlFidelity()))
         return PooledImageArrayRotationAnimationFactory.new(image, image:getWidth(), image:getHeight(), -((image:getWidth()) // (1 << (2))), -((image:getHeight()) // (1 << (2))), angleIncrement, animationBehaviorFactory)
 end
 
@@ -82,7 +83,7 @@ end
 -- throws Exception
 function PooledImageArrayRotationAnimationFactory.createDXY(image, dx, dy, animationBehaviorFactory)
         local totalAngle = java_int(AngleFactory.getInstance().TOTAL_ANGLE)
-        local angleIncrement = (totalAngle / GameConfigurationCentral.getInstance():getGameControlFidelity())
+        local angleIncrement = (java_idiv(totalAngle, GameConfigurationCentral.getInstance():getGameControlFidelity()))
         return PooledImageArrayRotationAnimationFactory.new(image, image:getWidth(), image:getHeight(), dx, dy, angleIncrement, animationBehaviorFactory)
 end
 

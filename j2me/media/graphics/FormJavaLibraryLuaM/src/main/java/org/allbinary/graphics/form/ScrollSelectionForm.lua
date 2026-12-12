@@ -18,9 +18,10 @@ package.loaded["org.allbinary.graphics.form.ScrollSelectionForm"] = ScrollSelect
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -72,8 +73,10 @@ end
 
 local function java_new_array(default, size, ...)
     local array = {n = size}
-    for index = 1, size do
-        if select("#", ...) > 0 then array[index] = java_new_array(default, ...) else array[index] = default end
+    if select("#", ...) > 0 then
+        for index = 1, size do array[index] = java_new_array(default, ...) end
+    else
+        for index = 1, size do array[index] = default end
     end
     return array
 end
@@ -130,6 +133,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -140,22 +145,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -167,20 +194,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -294,51 +332,51 @@ function ScrollSelectionForm:init(rectangle, formType)
             error(require("java.lang.Exception").new(formTypeFactory.UNK), 0)
         end
 end
-java_overload(ScrollSelectionForm, "init", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "Rectangle")) and (java_a2 == nil or java_is(java_a2, "FormType")) end)
+java_overload(ScrollSelectionForm, "init", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "Rectangle")) and (java_a2 == nil or java_is(java_a2, "FormType")) end, "ClassOrInterfaceType:Rectangle,ClassOrInterfaceType:FormType")
 
 
 function ScrollSelectionForm:paintItemHorizontal(graphics, index, item, x, y)
         local width = item:getMinimumWidth()
         return x + width + self.border
 end
-java_overload(ScrollSelectionForm, "paintItemHorizontal", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and (java_a3 == nil or java_is(java_a3, "ABCustomItem")) and type(java_a4) == "number" and type(java_a5) == "number" end)
+java_overload(ScrollSelectionForm, "paintItemHorizontal", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and (java_a3 == nil or java_is(java_a3, "ABCustomItem")) and type(java_a4) == "number" and type(java_a5) == "number" end, "ClassOrInterfaceType:Graphics,INT:,ClassOrInterfaceType:ABCustomItem,INT:,INT:")
 
 
 function ScrollSelectionForm:paintItemVertical(graphics, index, item, x, y)
         local height = item:getMinimumHeight()
         return y + height + self.border
 end
-java_overload(ScrollSelectionForm, "paintItemVertical", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and (java_a3 == nil or java_is(java_a3, "ABCustomItem")) and type(java_a4) == "number" and type(java_a5) == "number" end)
+java_overload(ScrollSelectionForm, "paintItemVertical", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and (java_a3 == nil or java_is(java_a3, "ABCustomItem")) and type(java_a4) == "number" and type(java_a5) == "number" end, "ClassOrInterfaceType:Graphics,INT:,ClassOrInterfaceType:ABCustomItem,INT:,INT:")
 
 
 function ScrollSelectionForm:paintItemTempHorizontal(graphics, index, item, x, y)
         return 0
 end
-java_overload(ScrollSelectionForm, "paintItemTempHorizontal", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and (java_a3 == nil or java_is(java_a3, "ABCustomItem")) and type(java_a4) == "number" and type(java_a5) == "number" end)
+java_overload(ScrollSelectionForm, "paintItemTempHorizontal", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and (java_a3 == nil or java_is(java_a3, "ABCustomItem")) and type(java_a4) == "number" and type(java_a5) == "number" end, "ClassOrInterfaceType:Graphics,INT:,ClassOrInterfaceType:ABCustomItem,INT:,INT:")
 
 
 function ScrollSelectionForm:getSelectedIndexForPointHorizontalDx(index, item, dx, dy)
         return dx - self.halfBorder
 end
-java_overload(ScrollSelectionForm, "getSelectedIndexForPointHorizontalDx", 4, function(java_a1, java_a2, java_a3, java_a4) return true and type(java_a1) == "number" and (java_a2 == nil or java_is(java_a2, "ABCustomItem")) and type(java_a3) == "number" and type(java_a4) == "number" end)
+java_overload(ScrollSelectionForm, "getSelectedIndexForPointHorizontalDx", 4, function(java_a1, java_a2, java_a3, java_a4) return true and type(java_a1) == "number" and (java_a2 == nil or java_is(java_a2, "ABCustomItem")) and type(java_a3) == "number" and type(java_a4) == "number" end, "INT:,ClassOrInterfaceType:ABCustomItem,INT:,INT:")
 
 
 function ScrollSelectionForm:getSelectedIndexForPointVerticalDx(index, item, dx, dy)
         return dx + self:getDiffX(item)
 end
-java_overload(ScrollSelectionForm, "getSelectedIndexForPointVerticalDx", 4, function(java_a1, java_a2, java_a3, java_a4) return true and type(java_a1) == "number" and (java_a2 == nil or java_is(java_a2, "ABCustomItem")) and type(java_a3) == "number" and type(java_a4) == "number" end)
+java_overload(ScrollSelectionForm, "getSelectedIndexForPointVerticalDx", 4, function(java_a1, java_a2, java_a3, java_a4) return true and type(java_a1) == "number" and (java_a2 == nil or java_is(java_a2, "ABCustomItem")) and type(java_a3) == "number" and type(java_a4) == "number" end, "INT:,ClassOrInterfaceType:ABCustomItem,INT:,INT:")
 
 
 function ScrollSelectionForm:getSelectedIndexForPointTempHorizontalDx(index, item, dx, dy)
         return dx + self:getDiffX(item)
 end
-java_overload(ScrollSelectionForm, "getSelectedIndexForPointTempHorizontalDx", 4, function(java_a1, java_a2, java_a3, java_a4) return true and type(java_a1) == "number" and (java_a2 == nil or java_is(java_a2, "ABCustomItem")) and type(java_a3) == "number" and type(java_a4) == "number" end)
+java_overload(ScrollSelectionForm, "getSelectedIndexForPointTempHorizontalDx", 4, function(java_a1, java_a2, java_a3, java_a4) return true and type(java_a1) == "number" and (java_a2 == nil or java_is(java_a2, "ABCustomItem")) and type(java_a3) == "number" and type(java_a4) == "number" end, "INT:,ClassOrInterfaceType:ABCustomItem,INT:,INT:")
 
 
 function ScrollSelectionForm:append(item)
         return java_super(PaintableForm, "append", 1)(self, item)
 end
-java_overload(ScrollSelectionForm, "append", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "ABCustomItem")) end)
+java_overload(ScrollSelectionForm, "append", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "ABCustomItem")) end, "ClassOrInterfaceType:ABCustomItem")
 
 
 -- throws Exception
@@ -350,7 +388,7 @@ function ScrollSelectionForm:getSelectedItem(point)
             return ABCustomItem.getNullInstance()
         end
 end
-java_overload(ScrollSelectionForm, "getSelectedItem", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GPoint")) end)
+java_overload(ScrollSelectionForm, "getSelectedItem", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GPoint")) end, "ClassOrInterfaceType:GPoint")
 
 
 -- throws Exception
@@ -365,13 +403,13 @@ function ScrollSelectionForm:getItemIndex(item)
         end
         return -1
 end
-java_overload(ScrollSelectionForm, "getItemIndex", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "ABCustomItem")) end)
+java_overload(ScrollSelectionForm, "getItemIndex", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "ABCustomItem")) end, "ClassOrInterfaceType:ABCustomItem")
 
 
 function ScrollSelectionForm:getStartIndex()
         return 0
 end
-java_overload(ScrollSelectionForm, "getStartIndex", 0)
+java_overload(ScrollSelectionForm, "getStartIndex", 0, nil, "")
 
 
 -- throws Exception
@@ -425,7 +463,7 @@ function ScrollSelectionForm:getSelectedIndexForPoint(point)
         end
         return -1
 end
-java_overload(ScrollSelectionForm, "getSelectedIndexForPoint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GPoint")) end)
+java_overload(ScrollSelectionForm, "getSelectedIndexForPoint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GPoint")) end, "ClassOrInterfaceType:GPoint")
 
 
 -- throws Exception
@@ -461,7 +499,7 @@ function ScrollSelectionForm:processInputKey(gameKeyCode)
         end
         return -1
 end
-java_overload(ScrollSelectionForm, "processInputKey", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(ScrollSelectionForm, "processInputKey", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function ScrollSelectionForm:isInForm(point)
@@ -471,7 +509,7 @@ function ScrollSelectionForm:isInForm(point)
         end
         return false
 end
-java_overload(ScrollSelectionForm, "isInForm", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GPoint")) end)
+java_overload(ScrollSelectionForm, "isInForm", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GPoint")) end, "ClassOrInterfaceType:GPoint")
 
 
 -- throws Exception
@@ -484,7 +522,7 @@ function ScrollSelectionForm:paintItem(graphics, index, item, x, y)
         graphics:drawRect(x - self.halfBorder - adjustedBorder, y - self.halfBorder - adjustedBorder, width + self.border + self.adjustedExtraBorder, height + self.border + self.adjustedExtraBorder)
         return self.scrollSelectionFormFormTypeItemIndexPaintable:paint(graphics, index, item, x, y)
 end
-java_overload(ScrollSelectionForm, "paintItem", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and (java_a3 == nil or java_is(java_a3, "ABCustomItem")) and type(java_a4) == "number" and type(java_a5) == "number" end)
+java_overload(ScrollSelectionForm, "paintItem", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and (java_a3 == nil or java_is(java_a3, "ABCustomItem")) and type(java_a4) == "number" and type(java_a5) == "number" end, "ClassOrInterfaceType:Graphics,INT:,ClassOrInterfaceType:ABCustomItem,INT:,INT:")
 
 
 -- throws Exception
@@ -493,37 +531,37 @@ function ScrollSelectionForm:paintUnselectedItem(graphics, index, item, x, y)
         item:paintUnselected(graphics, x, y)
         return self.scrollSelectionFormFormTypeItemIndexPaintable:paint(graphics, index, item, x, y)
 end
-java_overload(ScrollSelectionForm, "paintUnselectedItem", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and (java_a3 == nil or java_is(java_a3, "ABCustomItem")) and type(java_a4) == "number" and type(java_a5) == "number" end)
+java_overload(ScrollSelectionForm, "paintUnselectedItem", 5, function(java_a1, java_a2, java_a3, java_a4, java_a5) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and (java_a3 == nil or java_is(java_a3, "ABCustomItem")) and type(java_a4) == "number" and type(java_a5) == "number" end, "ClassOrInterfaceType:Graphics,INT:,ClassOrInterfaceType:ABCustomItem,INT:,INT:")
 
 
 function ScrollSelectionForm:getDiffX(item)
         return 0
 end
-java_overload(ScrollSelectionForm, "getDiffX", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "ABCustomItem")) end)
+java_overload(ScrollSelectionForm, "getDiffX", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "ABCustomItem")) end, "ClassOrInterfaceType:ABCustomItem")
 
 
 function ScrollSelectionForm:getDx()
         return self.x
 end
-java_overload(ScrollSelectionForm, "getDx", 0)
+java_overload(ScrollSelectionForm, "getDx", 0, nil, "")
 
 
 function ScrollSelectionForm:getDy()
         return self.y
 end
-java_overload(ScrollSelectionForm, "getDy", 0)
+java_overload(ScrollSelectionForm, "getDy", 0, nil, "")
 
 
 function ScrollSelectionForm:setButtonBasicColor(buttonBasicColor)
         self.buttonBasicColor = buttonBasicColor
 end
-java_overload(ScrollSelectionForm, "setButtonBasicColor", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicColor")) end)
+java_overload(ScrollSelectionForm, "setButtonBasicColor", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicColor")) end, "ClassOrInterfaceType:BasicColor")
 
 
 function ScrollSelectionForm:getButtonBasicColor()
         return self.buttonBasicColor
 end
-java_overload(ScrollSelectionForm, "getButtonBasicColor", 0)
+java_overload(ScrollSelectionForm, "getButtonBasicColor", 0, nil, "")
 
 ScrollSelectionForm.NULL_SCROLL_SELECTION_FORM = NullUtil.getInstance().NULL_OBJECT
 ScrollSelectionForm.NULL_SCROLL_SELECTION_HORIZONTAL_FORM = NullUtil.getInstance().NULL_OBJECT

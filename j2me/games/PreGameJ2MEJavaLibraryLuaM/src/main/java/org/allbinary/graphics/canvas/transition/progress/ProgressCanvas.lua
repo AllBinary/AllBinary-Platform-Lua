@@ -18,9 +18,10 @@ package.loaded["org.allbinary.graphics.canvas.transition.progress.ProgressCanvas
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -101,6 +102,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -111,22 +114,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -187,7 +212,7 @@ function ProgressCanvas:_init_fields()
     function o:process()
             self.pathFindingThreadPool:runAPriorityTask()
         end
-        java_overload(o, "process", 0)
+        java_overload(o, "process", 0, nil, "")
         return o
     end)()
     self.inGameProcessor = Processor.getInstance()
@@ -220,30 +245,30 @@ function ProgressCanvas:updateMeasurement(graphics)
         self.gauge:setHeight(font:getHeight() + 2)
         self.myFontProcessor = MyFontProcessor.getInstance()
 end
-java_overload(ProgressCanvas, "updateMeasurement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(ProgressCanvas, "updateMeasurement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function ProgressCanvas:init(gameMidlet)
         self.allbinaryMidlet = gameMidlet
 end
-java_overload(ProgressCanvas, "init", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryMidlet")) end)
+java_overload(ProgressCanvas, "init", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryMidlet")) end, "ClassOrInterfaceType:AllBinaryMidlet")
 
 
 -- throws Exception
 function ProgressCanvas:update(graphics)
 end
-java_overload(ProgressCanvas, "update", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(ProgressCanvas, "update", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function ProgressCanvas:initCommands(cmdListener)
 end
-java_overload(ProgressCanvas, "initCommands", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CommandListener")) end)
+java_overload(ProgressCanvas, "initCommands", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CommandListener")) end, "ClassOrInterfaceType:CommandListener")
 
 
 function ProgressCanvas:getMaxValue()
         return self.maxValue
 end
-java_overload(ProgressCanvas, "getMaxValue", 0)
+java_overload(ProgressCanvas, "getMaxValue", 0, nil, "")
 
 
 function ProgressCanvas:start()
@@ -257,7 +282,7 @@ function ProgressCanvas:start()
         self.paintable = self.GAUGE_PAINTABLE
         self.inProgress = true
 end
-java_overload(ProgressCanvas, "start", 0)
+java_overload(ProgressCanvas, "start", 0, nil, "")
 
 
 function ProgressCanvas:startBackground(background)
@@ -270,7 +295,7 @@ function ProgressCanvas:startBackground(background)
         self.inGameProcessor = Processor.getInstance()
         self.paintable = self.GAUGE_PAINTABLE
 end
-java_overload(ProgressCanvas, "startBackground", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(ProgressCanvas, "startBackground", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function ProgressCanvas:endActual()
@@ -278,14 +303,14 @@ function ProgressCanvas:endActual()
         self.inProgress = false
         self:inGame()
 end
-java_overload(ProgressCanvas, "endActual", 0)
+java_overload(ProgressCanvas, "endActual", 0, nil, "")
 
 
 function ProgressCanvas:inGame()
         self.progressEndListener:onEndEvent()
         self.inGameProcessor = self.IN_GAME_PROCESSOR
 end
-java_overload(ProgressCanvas, "inGame", 0)
+java_overload(ProgressCanvas, "inGame", 0, nil, "")
 
 
 function ProgressCanvas:end_()
@@ -294,7 +319,7 @@ function ProgressCanvas:end_()
         self:endActual()
         self.paintable = NullPaintable.getInstance()
 end
-java_overload(ProgressCanvas, "end_", 0)
+java_overload(ProgressCanvas, "end_", 0, nil, "")
 
 
 function ProgressCanvas:endFromInitialLazyLoadingComplete()
@@ -302,7 +327,7 @@ function ProgressCanvas:endFromInitialLazyLoadingComplete()
         self.gauge:setValue(self:getMaxValue())
         self.inGameProcessor = self.IN_GAME_PROCESSOR
 end
-java_overload(ProgressCanvas, "endFromInitialLazyLoadingComplete", 0)
+java_overload(ProgressCanvas, "endFromInitialLazyLoadingComplete", 0, nil, "")
 
 
 function ProgressCanvas:isInGame()
@@ -311,19 +336,19 @@ function ProgressCanvas:isInGame()
         end
         return false
 end
-java_overload(ProgressCanvas, "isInGame", 0)
+java_overload(ProgressCanvas, "isInGame", 0, nil, "")
 
 
 function ProgressCanvas:endIfPaintedSinceStart()
 end
-java_overload(ProgressCanvas, "endIfPaintedSinceStart", 0)
+java_overload(ProgressCanvas, "endIfPaintedSinceStart", 0, nil, "")
 
 
 function ProgressCanvas:addEarlyPortion(value, text, index)
         self:setText(tostring(StringMaker.new():append(text):append(tostring(SmallIntegerSingletonFactory.getInstance():getAt(index)))))
         self.gauge:setValue(self.gauge:getValue() + self:getMaxValue() / (value + 0.0))
 end
-java_overload(ProgressCanvas, "addEarlyPortion", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and (java_a2 == nil or type(java_a2) == "string") and type(java_a3) == "number" end)
+java_overload(ProgressCanvas, "addEarlyPortion", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and (java_a2 == nil or type(java_a2) == "string") and type(java_a3) == "number" end, "INT:,ClassOrInterfaceType:String,INT:")
 
 
 function ProgressCanvas:addPortion(value, text, index)
@@ -331,7 +356,7 @@ function ProgressCanvas:addPortion(value, text, index)
         PreLogUtil.put(self.text, self, self.ADD_PORTION)
         self.gauge:setValue(self.gauge:getValue() + self:getMaxValue() / (value + 0.0))
 end
-java_overload(ProgressCanvas, "addPortion", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and (java_a2 == nil or type(java_a2) == "string") and type(java_a3) == "number" end)
+java_overload(ProgressCanvas, "addPortion", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and (java_a2 == nil or type(java_a2) == "string") and type(java_a3) == "number" end, "INT:,ClassOrInterfaceType:String,INT:")
 
 
 function ProgressCanvas:addNormalPortion(value, text)
@@ -341,20 +366,20 @@ function ProgressCanvas:addNormalPortion(value, text)
         self:setText(text)
         self.gauge:setValue(self.gauge:getValue() + self:getMaxValue() / (value + 0.0))
 end
-java_overload(ProgressCanvas, "addNormalPortion", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and (java_a2 == nil or type(java_a2) == "string") end)
+java_overload(ProgressCanvas, "addNormalPortion", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and (java_a2 == nil or type(java_a2) == "string") end, "INT:,ClassOrInterfaceType:String")
 
 
 function ProgressCanvas:setValue(value)
         self.value = (value + 0.0)
         self.gauge:setValue((value + 0.0))
 end
-java_overload(ProgressCanvas, "setValue", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(ProgressCanvas, "setValue", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function ProgressCanvas:paint(graphics)
         self.paintable:paint(graphics)
 end
-java_overload(ProgressCanvas, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(ProgressCanvas, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function ProgressCanvas:paint2(graphics)
@@ -364,42 +389,42 @@ function ProgressCanvas:paint2(graphics)
         self.gauge:paintXY(graphics, 0, 0)
         self.hasPainted = true
 end
-java_overload(ProgressCanvas, "paint2", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(ProgressCanvas, "paint2", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function ProgressCanvas:paintThreed(graphics)
 end
-java_overload(ProgressCanvas, "paintThreed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(ProgressCanvas, "paintThreed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function ProgressCanvas:getValue()
         return self.value
 end
-java_overload(ProgressCanvas, "getValue", 0)
+java_overload(ProgressCanvas, "getValue", 0, nil, "")
 
 
 function ProgressCanvas:setText(text)
         self.text = text
 end
-java_overload(ProgressCanvas, "setText", 1, function(java_a1) return true and (java_a1 == nil or type(java_a1) == "string") end)
+java_overload(ProgressCanvas, "setText", 1, function(java_a1) return true and (java_a1 == nil or type(java_a1) == "string") end, "ClassOrInterfaceType:String")
 
 
 function ProgressCanvas:getText()
         return self.text
 end
-java_overload(ProgressCanvas, "getText", 0)
+java_overload(ProgressCanvas, "getText", 0, nil, "")
 
 
 function ProgressCanvas:setBackground(background)
         self.background = background
 end
-java_overload(ProgressCanvas, "setBackground", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(ProgressCanvas, "setBackground", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function ProgressCanvas:isBackground()
         return self.background
 end
-java_overload(ProgressCanvas, "isBackground", 0)
+java_overload(ProgressCanvas, "isBackground", 0, nil, "")
 
 return ProgressCanvas
 

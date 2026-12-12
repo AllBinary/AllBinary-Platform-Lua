@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.physics.velocity.BasicVelocityProperties"] = 
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -162,9 +163,9 @@ end
 
 
 function BasicVelocityProperties:setVelocityi(magnitude, angle, otherAngle)
-        local xVector = (self.axisMathVectorUtil:calculateX(magnitude, angle) / self.velocityXBasicDecimal:getScaledFactorValue())
-        local yVector = (self.axisMathVectorUtil:calculateY(magnitude, angle) / self.velocityYBasicDecimal:getScaledFactorValue())
-        local zVector = (self.axisMathVectorUtil:calculateZ(magnitude, otherAngle) / self.velocityZBasicDecimal:getScaledFactorValue())
+        local xVector = (java_idiv(self.axisMathVectorUtil:calculateX(magnitude, angle), self.velocityXBasicDecimal:getScaledFactorValue()))
+        local yVector = (java_idiv(self.axisMathVectorUtil:calculateY(magnitude, angle), self.velocityYBasicDecimal:getScaledFactorValue()))
+        local zVector = (java_idiv(self.axisMathVectorUtil:calculateZ(magnitude, otherAngle), self.velocityZBasicDecimal:getScaledFactorValue()))
         self.velocityXBasicDecimal:setlong(xVector)
         self.velocityYBasicDecimal:setlong(yVector)
         self.velocityZBasicDecimal:setlong(zVector)
@@ -172,9 +173,9 @@ end
 
 
 function BasicVelocityProperties:addVelocityi(magnitude, angle, otherAngle)
-        local xVector = (self.axisMathVectorUtil:calculateX(magnitude, angle) / self.velocityXBasicDecimal:getScaledFactorValue())
-        local yVector = (self.axisMathVectorUtil:calculateY(magnitude, angle) / self.velocityYBasicDecimal:getScaledFactorValue())
-        local zVector = (self.axisMathVectorUtil:calculateZ(magnitude, otherAngle) / self.velocityZBasicDecimal:getScaledFactorValue())
+        local xVector = (java_idiv(self.axisMathVectorUtil:calculateX(magnitude, angle), self.velocityXBasicDecimal:getScaledFactorValue()))
+        local yVector = (java_idiv(self.axisMathVectorUtil:calculateY(magnitude, angle), self.velocityYBasicDecimal:getScaledFactorValue()))
+        local zVector = (java_idiv(self.axisMathVectorUtil:calculateZ(magnitude, otherAngle), self.velocityZBasicDecimal:getScaledFactorValue()))
         self.velocityXBasicDecimal:addlong(xVector)
         self.velocityYBasicDecimal:addlong(yVector)
         self.velocityZBasicDecimal:addlong(zVector)

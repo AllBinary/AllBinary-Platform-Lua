@@ -18,9 +18,10 @@ package.loaded["org.allbinary.input.motion.button.CommonButtons"] = CommonButton
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -71,8 +72,8 @@ function CommonButtons._jinit(self)
         local displayInfo = DisplayInfoSingleton.getInstance()
         local commonButtonSize = 128
         while commonButtonSize > 64 do
-            local totalColumns = displayInfo:getLastWidth() / commonButtonSize
-            local totalRows = displayInfo:getLastHeight() / commonButtonSize
+            local totalColumns = java_idiv(displayInfo:getLastWidth(), commonButtonSize)
+            local totalRows = java_idiv(displayInfo:getLastHeight(), commonButtonSize)
             local max = totalColumns
             if totalRows > max then
                 max = totalRows

@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.layer.special.CollidableDestroyableDamageable
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -113,6 +114,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -123,22 +126,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -150,20 +175,31 @@ local function java_overload(class, name, count, test)
     class[name .. "__jdispatcher"] = dispatcher
 end
 
+local java_super_found = setmetatable({}, {__mode = "k"})
 local function java_super(class, name, count)
+    local byName = java_super_found[class]
+    local byCount = byName and byName[name]
+    local found = byCount and byCount[count]
+    if found ~= nil then return found end
     local mangled = name .. "_j" .. count
     local current = class
     while type(current) == "table" do
         local method = rawget(current, mangled)
-        if method ~= nil then return method end
-        method = rawget(current, name)
-        if method ~= nil and method ~= rawget(current, name .. "__jdispatcher") then return method end
+        if method == nil then
+            method = rawget(current, name)
+            if method ~= nil and method == rawget(current, name .. "__jdispatcher") then method = nil end
+        end
+        if method ~= nil then found = method break end
         local parent = getmetatable(current)
         local index = parent and parent.__index
         if index == current then index = nil end
         current = index
     end
-    return class[name]
+    if found == nil then return class[name] end
+    if byName == nil then byName = {} java_super_found[class] = byName end
+    if byCount == nil then byCount = {} byName[name] = byCount end
+    byCount[count] = found
+    return found
 end
 
 local function java_idiv(a, b)
@@ -238,7 +274,7 @@ end
 function CollidableDestroyableDamageableLayer:initPosition()
         self:setPosition(self.initX, self.initY, self.initZ)
 end
-java_overload(CollidableDestroyableDamageableLayer, "initPosition", 0)
+java_overload(CollidableDestroyableDamageableLayer, "initPosition", 0, nil, "")
 
 
 -- throws Exception
@@ -247,46 +283,46 @@ function CollidableDestroyableDamageableLayer:initPositionXYZ(x, y, z)
         self.initY = y
         self.initZ = z
 end
-java_overload(CollidableDestroyableDamageableLayer, "initPositionXYZ", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "number" end)
+java_overload(CollidableDestroyableDamageableLayer, "initPositionXYZ", 3, function(java_a1, java_a2, java_a3) return true and type(java_a1) == "number" and type(java_a2) == "number" and type(java_a3) == "number" end, "INT:,INT:,INT:")
 
 
 function CollidableDestroyableDamageableLayer:paint(graphics)
         java_super(CollidableCompositeLayer, "paint", 1)(self, graphics)
 end
-java_overload(CollidableDestroyableDamageableLayer, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(CollidableDestroyableDamageableLayer, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:damage(damage, damageType)
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(CollidableDestroyableDamageableLayer, "damage", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end)
+java_overload(CollidableDestroyableDamageableLayer, "damage", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:getDamage(damageType)
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(CollidableDestroyableDamageableLayer, "getDamage", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(CollidableDestroyableDamageableLayer, "getDamage", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:isDestroyed()
         error(require("java.lang.Exception").new(self.commonStrings.NOT_IMPLEMENTED), 0)
 end
-java_overload(CollidableDestroyableDamageableLayer, "isDestroyed", 0)
+java_overload(CollidableDestroyableDamageableLayer, "isDestroyed", 0, nil, "")
 
 
 function CollidableDestroyableDamageableLayer:getGroupInterface()
         return self.groupInterface
 end
-java_overload(CollidableDestroyableDamageableLayer, "getGroupInterface", 0)
+java_overload(CollidableDestroyableDamageableLayer, "getGroupInterface", 0, nil, "")
 
 
 function CollidableDestroyableDamageableLayer:setGroupInterface(teamInterface)
         self.groupInterface = teamInterface
 end
-java_overload(CollidableDestroyableDamageableLayer, "setGroupInterface", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) end)
+java_overload(CollidableDestroyableDamageableLayer, "setGroupInterface", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) end, "ArrayType:[ClassOrInterfaceType:Group")
 
 
 -- throws Exception
@@ -296,186 +332,186 @@ function CollidableDestroyableDamageableLayer:setAllBinaryGameLayerManager(allBi
             error(require("java.lang.RuntimeException").new(), 0)
         end
 end
-java_overload(CollidableDestroyableDamageableLayer, "setAllBinaryGameLayerManager", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryGameLayerManager")) end)
+java_overload(CollidableDestroyableDamageableLayer, "setAllBinaryGameLayerManager", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryGameLayerManager")) end, "ClassOrInterfaceType:AllBinaryGameLayerManager")
 
 
 function CollidableDestroyableDamageableLayer:isReadyForExplosion()
         return self.readyForExplosion
 end
-java_overload(CollidableDestroyableDamageableLayer, "isReadyForExplosion", 0)
+java_overload(CollidableDestroyableDamageableLayer, "isReadyForExplosion", 0, nil, "")
 
 
 function CollidableDestroyableDamageableLayer:setReadyForExplosion(isReadyForExplosion)
         self.readyForExplosion = isReadyForExplosion
 end
-java_overload(CollidableDestroyableDamageableLayer, "setReadyForExplosion", 1, function(java_a1) return true and type(java_a1) == "boolean" end)
+java_overload(CollidableDestroyableDamageableLayer, "setReadyForExplosion", 1, function(java_a1) return true and type(java_a1) == "boolean" end, "BOOLEAN:")
 
 
 function CollidableDestroyableDamageableLayer:getInitWidth()
         return self.initWidth
 end
-java_overload(CollidableDestroyableDamageableLayer, "getInitWidth", 0)
+java_overload(CollidableDestroyableDamageableLayer, "getInitWidth", 0, nil, "")
 
 
 function CollidableDestroyableDamageableLayer:getInitHeight()
         return self.initHeight
 end
-java_overload(CollidableDestroyableDamageableLayer, "getInitHeight", 0)
+java_overload(CollidableDestroyableDamageableLayer, "getInitHeight", 0, nil, "")
 
 
 function CollidableDestroyableDamageableLayer:getInitX()
         return self.initX
 end
-java_overload(CollidableDestroyableDamageableLayer, "getInitX", 0)
+java_overload(CollidableDestroyableDamageableLayer, "getInitX", 0, nil, "")
 
 
 function CollidableDestroyableDamageableLayer:getInitY()
         return self.initY
 end
-java_overload(CollidableDestroyableDamageableLayer, "getInitY", 0)
+java_overload(CollidableDestroyableDamageableLayer, "getInitY", 0, nil, "")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:up()
 end
-java_overload(CollidableDestroyableDamageableLayer, "up", 0)
+java_overload(CollidableDestroyableDamageableLayer, "up", 0, nil, "")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:down()
 end
-java_overload(CollidableDestroyableDamageableLayer, "down", 0)
+java_overload(CollidableDestroyableDamageableLayer, "down", 0, nil, "")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:right()
 end
-java_overload(CollidableDestroyableDamageableLayer, "right", 0)
+java_overload(CollidableDestroyableDamageableLayer, "right", 0, nil, "")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:left()
 end
-java_overload(CollidableDestroyableDamageableLayer, "left", 0)
+java_overload(CollidableDestroyableDamageableLayer, "left", 0, nil, "")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:strafeLeft()
 end
-java_overload(CollidableDestroyableDamageableLayer, "strafeLeft", 0)
+java_overload(CollidableDestroyableDamageableLayer, "strafeLeft", 0, nil, "")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:strafeRight()
 end
-java_overload(CollidableDestroyableDamageableLayer, "strafeRight", 0)
+java_overload(CollidableDestroyableDamageableLayer, "strafeRight", 0, nil, "")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:fire(layerManager, gameKeyEvent)
 end
-java_overload(CollidableDestroyableDamageableLayer, "fire", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+java_overload(CollidableDestroyableDamageableLayer, "fire", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:special1(layerManager, gameKeyEvent)
 end
-java_overload(CollidableDestroyableDamageableLayer, "special1", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+java_overload(CollidableDestroyableDamageableLayer, "special1", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:special2(layerManager, gameKeyEvent)
 end
-java_overload(CollidableDestroyableDamageableLayer, "special2", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+java_overload(CollidableDestroyableDamageableLayer, "special2", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:special3(layerManager, gameKeyEvent)
 end
-java_overload(CollidableDestroyableDamageableLayer, "special3", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+java_overload(CollidableDestroyableDamageableLayer, "special3", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:special4(layerManager, gameKeyEvent)
 end
-java_overload(CollidableDestroyableDamageableLayer, "special4", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+java_overload(CollidableDestroyableDamageableLayer, "special4", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:special5(layerManager, gameKeyEvent)
 end
-java_overload(CollidableDestroyableDamageableLayer, "special5", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+java_overload(CollidableDestroyableDamageableLayer, "special5", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:upAnalog(yAnalogValue)
 end
-java_overload(CollidableDestroyableDamageableLayer, "upAnalog", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(CollidableDestroyableDamageableLayer, "upAnalog", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:downAnalog(yAnalogValue)
 end
-java_overload(CollidableDestroyableDamageableLayer, "downAnalog", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(CollidableDestroyableDamageableLayer, "downAnalog", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:rightAnalog(xAnalogValue)
 end
-java_overload(CollidableDestroyableDamageableLayer, "rightAnalog", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(CollidableDestroyableDamageableLayer, "rightAnalog", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:leftAnalog(xAnalogValue)
 end
-java_overload(CollidableDestroyableDamageableLayer, "leftAnalog", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(CollidableDestroyableDamageableLayer, "leftAnalog", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:rightTrigger(layerManager, gameKeyEvent, xAnalogValue)
 end
-java_overload(CollidableDestroyableDamageableLayer, "rightTrigger", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) and type(java_a3) == "number" end)
+java_overload(CollidableDestroyableDamageableLayer, "rightTrigger", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) and type(java_a3) == "number" end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent,INT:")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:leftTrigger(layerManager, gameKeyEvent, xAnalogValue)
 end
-java_overload(CollidableDestroyableDamageableLayer, "leftTrigger", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) and type(java_a3) == "number" end)
+java_overload(CollidableDestroyableDamageableLayer, "leftTrigger", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) and type(java_a3) == "number" end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent,INT:")
 
 
 function CollidableDestroyableDamageableLayer:onDestroyed(destroyedEvent)
 end
-java_overload(CollidableDestroyableDamageableLayer, "onDestroyed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "DestroyedEvent")) end)
+java_overload(CollidableDestroyableDamageableLayer, "onDestroyed", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "DestroyedEvent")) end, "ClassOrInterfaceType:DestroyedEvent")
 
 
 function CollidableDestroyableDamageableLayer:getPickupBehavior()
         return self.pickupBehavior
 end
-java_overload(CollidableDestroyableDamageableLayer, "getPickupBehavior", 0)
+java_overload(CollidableDestroyableDamageableLayer, "getPickupBehavior", 0, nil, "")
 
 
 function CollidableDestroyableDamageableLayer:setPickupBehavior(pickupBehavior)
         self.pickupBehavior = pickupBehavior
 end
-java_overload(CollidableDestroyableDamageableLayer, "setPickupBehavior", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PickupBehavior")) end)
+java_overload(CollidableDestroyableDamageableLayer, "setPickupBehavior", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PickupBehavior")) end, "ClassOrInterfaceType:PickupBehavior")
 
 
 -- throws Exception
 function CollidableDestroyableDamageableLayer:addPart(pickedUpLayerInterfaceFactoryInterface)
 end
-java_overload(CollidableDestroyableDamageableLayer, "addPart", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PickedUpLayerInterfaceFactoryInterface")) end)
+java_overload(CollidableDestroyableDamageableLayer, "addPart", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PickedUpLayerInterfaceFactoryInterface")) end, "ClassOrInterfaceType:PickedUpLayerInterfaceFactoryInterface")
 
 
 function CollidableDestroyableDamageableLayer:setPartInterfaceArray(partInterfaceArray)
         self.partInterfaceArrayP = partInterfaceArray
 end
-java_overload(CollidableDestroyableDamageableLayer, "setPartInterfaceArray", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) end)
+java_overload(CollidableDestroyableDamageableLayer, "setPartInterfaceArray", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) end, "ArrayType:[ClassOrInterfaceType:PartInterface")
 
 
 function CollidableDestroyableDamageableLayer:getPartInterfaceArray()
         return self.partInterfaceArrayP
 end
-java_overload(CollidableDestroyableDamageableLayer, "getPartInterfaceArray", 0)
+java_overload(CollidableDestroyableDamageableLayer, "getPartInterfaceArray", 0, nil, "")
 
 
 function CollidableDestroyableDamageableLayer:toStringAppend(stringBuffer)
@@ -507,7 +543,7 @@ function CollidableDestroyableDamageableLayer:toStringAppend(stringBuffer)
         stringBuffer:append(positionStrings.Z_LABEL)
         stringBuffer:appendint(self.initZ)
 end
-java_overload(CollidableDestroyableDamageableLayer, "toStringAppend", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "StringMaker")) end)
+java_overload(CollidableDestroyableDamageableLayer, "toStringAppend", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "StringMaker")) end, "ClassOrInterfaceType:StringMaker")
 
 
 function CollidableDestroyableDamageableLayer:toString()
@@ -515,7 +551,7 @@ function CollidableDestroyableDamageableLayer:toString()
         self:toStringAppend(stringBuffer)
         return tostring(stringBuffer)
 end
-java_overload(CollidableDestroyableDamageableLayer, "toString", 0)
+java_overload(CollidableDestroyableDamageableLayer, "toString", 0, nil, "")
 CollidableDestroyableDamageableLayer.__tostring = function(self) return self:toString() end
 
 CollidableDestroyableDamageableLayer.NULL_COLLIDABLE_DESTROYABLE_DAMAGE_LAYER = NullUtil.getInstance().NULL_OBJECT

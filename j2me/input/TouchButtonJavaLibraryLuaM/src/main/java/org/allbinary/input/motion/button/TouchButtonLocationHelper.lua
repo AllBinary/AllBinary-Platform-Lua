@@ -18,9 +18,10 @@ package.loaded["org.allbinary.input.motion.button.TouchButtonLocationHelper"] = 
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -70,9 +71,9 @@ function TouchButtonLocationHelper._jinit(self)
         local displayInfo = DisplayInfoSingleton.getInstance()
         self.totalColumns = math.floor((displayInfo:getLastWidth() + 0.0) / (buttonSize + 0.0) + 0.5)
         self.totalRows = math.floor((displayInfo:getLastHeight() + 0.0) / (buttonSize + 0.0) + 0.5)
-        self.columnsRemainder = displayInfo:getLastWidth() % buttonSize
+        self.columnsRemainder = math.fmod(displayInfo:getLastWidth(), buttonSize)
         self.columnsRemainderHalf = (((self.columnsRemainder) // (1 << (1))))
-        self.rowsRemainder = displayInfo:getLastHeight() % buttonSize
+        self.rowsRemainder = math.fmod(displayInfo:getLastHeight(), buttonSize)
         self.rowsRemainderHalf = (((self.rowsRemainder) // (1 << (1))))
     return self
 end

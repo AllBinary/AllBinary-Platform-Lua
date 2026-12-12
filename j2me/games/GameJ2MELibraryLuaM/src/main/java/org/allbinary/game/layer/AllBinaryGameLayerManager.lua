@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.layer.AllBinaryGameLayerManager"] = AllBinary
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -42,8 +43,10 @@ local BasicArrayList = java_lazy("org.allbinary.util.BasicArrayList")
 
 local function java_new_array(default, size, ...)
     local array = {n = size}
-    for index = 1, size do
-        if select("#", ...) > 0 then array[index] = java_new_array(default, ...) else array[index] = default end
+    if select("#", ...) > 0 then
+        for index = 1, size do array[index] = java_new_array(default, ...) end
+    else
+        for index = 1, size do array[index] = default end
     end
     return array
 end
@@ -100,6 +103,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -110,22 +115,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -198,50 +225,50 @@ end
 function AllBinaryGameLayerManager:getLayerManager()
         return self
 end
-java_overload(AllBinaryGameLayerManager, "getLayerManager", 0)
+java_overload(AllBinaryGameLayerManager, "getLayerManager", 0, nil, "")
 
 
 function AllBinaryGameLayerManager:init()
 end
-java_overload(AllBinaryGameLayerManager, "init", 0)
+java_overload(AllBinaryGameLayerManager, "init", 0, nil, "")
 
 
 function AllBinaryGameLayerManager:getBackgroundBasicColor()
         return self.backgroundBasicColor
 end
-java_overload(AllBinaryGameLayerManager, "getBackgroundBasicColor", 0)
+java_overload(AllBinaryGameLayerManager, "getBackgroundBasicColor", 0, nil, "")
 
 
 function AllBinaryGameLayerManager:setBackgroundBasicColor(backgroundBasicColor)
         self.backgroundBasicColor = backgroundBasicColor
         ItemColorFactory.getInstance().INVERT_PAINT = require("allbinary_java").number_value(self.backgroundBasicColor, "intValue")
 end
-java_overload(AllBinaryGameLayerManager, "setBackgroundBasicColor", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicColor")) end)
+java_overload(AllBinaryGameLayerManager, "setBackgroundBasicColor", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicColor")) end, "ClassOrInterfaceType:BasicColor")
 
 
 function AllBinaryGameLayerManager:getForegroundBasicColor()
         return self.foregroundBasicColor
 end
-java_overload(AllBinaryGameLayerManager, "getForegroundBasicColor", 0)
+java_overload(AllBinaryGameLayerManager, "getForegroundBasicColor", 0, nil, "")
 
 
 function AllBinaryGameLayerManager:setForegroundBasicColor(foregroundBasicColor)
         self.foregroundBasicColor = foregroundBasicColor
         ItemColorFactory.getInstance().PAINT = require("allbinary_java").number_value(self.foregroundBasicColor, "intValue")
 end
-java_overload(AllBinaryGameLayerManager, "setForegroundBasicColor", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicColor")) end)
+java_overload(AllBinaryGameLayerManager, "setForegroundBasicColor", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicColor")) end, "ClassOrInterfaceType:BasicColor")
 
 
 function AllBinaryGameLayerManager:getGameInfo()
         return self.gameInfo
 end
-java_overload(AllBinaryGameLayerManager, "getGameInfo", 0)
+java_overload(AllBinaryGameLayerManager, "getGameInfo", 0, nil, "")
 
 
 function AllBinaryGameLayerManager:setGameInfo(gameInfo)
         self.gameInfo = gameInfo
 end
-java_overload(AllBinaryGameLayerManager, "setGameInfo", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GameInfo")) end)
+java_overload(AllBinaryGameLayerManager, "setGameInfo", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GameInfo")) end, "ClassOrInterfaceType:GameInfo")
 
 
 function AllBinaryGameLayerManager:setLayerProcessorList(list)
@@ -252,19 +279,19 @@ function AllBinaryGameLayerManager:setLayerProcessorList(list)
         end
         self:setLayerProcessorArray(layerProcessorInterfaceArray)
 end
-java_overload(AllBinaryGameLayerManager, "setLayerProcessorList", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) end)
+java_overload(AllBinaryGameLayerManager, "setLayerProcessorList", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) end, "ClassOrInterfaceType:BasicArrayList")
 
 
 function AllBinaryGameLayerManager:setPlayerGameInputCompositeInterface(playerGameInputCompositeInterface)
         self.playerGameInputCompositeInterface = playerGameInputCompositeInterface
 end
-java_overload(AllBinaryGameLayerManager, "setPlayerGameInputCompositeInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PlayerGameInputCompositeInterface")) end)
+java_overload(AllBinaryGameLayerManager, "setPlayerGameInputCompositeInterface", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "PlayerGameInputCompositeInterface")) end, "ClassOrInterfaceType:PlayerGameInputCompositeInterface")
 
 
 function AllBinaryGameLayerManager:getPlayerGameInputCompositeInterface()
         return self.playerGameInputCompositeInterface
 end
-java_overload(AllBinaryGameLayerManager, "getPlayerGameInputCompositeInterface", 0)
+java_overload(AllBinaryGameLayerManager, "getPlayerGameInputCompositeInterface", 0, nil, "")
 
 AllBinaryGameLayerManager.NULL_ALLBINARY_LAYER_MANAGER = NullUtil.getInstance().NULL_OBJECT
 AllBinaryGameLayerManager.ID = SmallIntegerSingletonFactory.getInstance():getAt(22)

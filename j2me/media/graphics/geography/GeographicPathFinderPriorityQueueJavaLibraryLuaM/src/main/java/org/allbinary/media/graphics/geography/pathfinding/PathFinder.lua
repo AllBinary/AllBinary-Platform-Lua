@@ -18,9 +18,10 @@ package.loaded["org.allbinary.media.graphics.geography.pathfinding.PathFinder"] 
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -64,8 +65,10 @@ end
 
 local function java_new_array(default, size, ...)
     local array = {n = size}
-    for index = 1, size do
-        if select("#", ...) > 0 then array[index] = java_new_array(default, ...) else array[index] = default end
+    if select("#", ...) > 0 then
+        for index = 1, size do array[index] = java_new_array(default, ...) end
+    else
+        for index = 1, size do array[index] = default end
     end
     return array
 end
@@ -122,6 +125,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -132,22 +137,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -221,7 +248,7 @@ function PathFinder:init(geographicMapInterface)
             end
         end
 end
-java_overload(PathFinder, "init", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicGeographicMap")) end)
+java_overload(PathFinder, "init", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicGeographicMap")) end, "ClassOrInterfaceType:BasicGeographicMap")
 
 
 function PathFinder:searchTotalPath(startPathFindingNodeList, endPathFindingNodeList, totalPaths)
@@ -237,7 +264,7 @@ function PathFinder:searchTotalPath(startPathFindingNodeList, endPathFindingNode
         end
         if try_ok and try_error == "__jreturn" then return try_value end
 end
-java_overload(PathFinder, "searchTotalPath", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) and (java_a2 == nil or java_is(java_a2, "BasicArrayList")) and type(java_a3) == "number" end)
+java_overload(PathFinder, "searchTotalPath", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) and (java_a2 == nil or java_is(java_a2, "BasicArrayList")) and type(java_a3) == "number" end, "ClassOrInterfaceType:BasicArrayList,ClassOrInterfaceType:BasicArrayList,INT:")
 
 
 -- throws Exception
@@ -251,7 +278,7 @@ function PathFinder:searchTotalPathN(startPathFindingNodeList, endPathFindingNod
         end
         return self.basicArrayListUtil:getImmutableInstance()
 end
-java_overload(PathFinder, "searchTotalPathN", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) and (java_a2 == nil or java_is(java_a2, "BasicArrayList")) and type(java_a3) == "number" and (java_a4 == nil or java_is(java_a4, "MultipassState")) end)
+java_overload(PathFinder, "searchTotalPathN", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or java_is(java_a1, "BasicArrayList")) and (java_a2 == nil or java_is(java_a2, "BasicArrayList")) and type(java_a3) == "number" and (java_a4 == nil or java_is(java_a4, "MultipassState")) end, "ClassOrInterfaceType:BasicArrayList,ClassOrInterfaceType:BasicArrayList,INT:,ClassOrInterfaceType:MultipassState")
 
 
 -- throws Exception
@@ -261,14 +288,14 @@ function PathFinder:search(startPathFindingNode, endPathFindingNode)
         pathList:add(list)
         return pathList
 end
-java_overload(PathFinder, "search", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "PathFindingNode")) and (java_a2 == nil or java_is(java_a2, "PathFindingNode")) end)
+java_overload(PathFinder, "search", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "PathFindingNode")) and (java_a2 == nil or java_is(java_a2, "PathFindingNode")) end, "ClassOrInterfaceType:PathFindingNode,ClassOrInterfaceType:PathFindingNode")
 
 
 -- throws Exception
 function PathFinder:searchStart(startPathFindingNode, endPathFindingNode, multipassState)
         self:findPathStart(startPathFindingNode.geographicMapCellPosition, endPathFindingNode.geographicMapCellPosition, multipassState)
 end
-java_overload(PathFinder, "searchStart", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "PathFindingNode")) and (java_a2 == nil or java_is(java_a2, "PathFindingNode")) and (java_a3 == nil or java_is(java_a3, "MultipassState")) end)
+java_overload(PathFinder, "searchStart", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "PathFindingNode")) and (java_a2 == nil or java_is(java_a2, "PathFindingNode")) and (java_a3 == nil or java_is(java_a3, "MultipassState")) end, "ClassOrInterfaceType:PathFindingNode,ClassOrInterfaceType:PathFindingNode,ClassOrInterfaceType:MultipassState")
 
 
 -- throws Exception
@@ -283,7 +310,7 @@ function PathFinder:searchN(startPathFindingNode, endPathFindingNode, multipassS
         multipassState.step = 0
         return pathList
 end
-java_overload(PathFinder, "searchN", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "PathFindingNode")) and (java_a2 == nil or java_is(java_a2, "PathFindingNode")) and (java_a3 == nil or java_is(java_a3, "MultipassState")) end)
+java_overload(PathFinder, "searchN", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "PathFindingNode")) and (java_a2 == nil or java_is(java_a2, "PathFindingNode")) and (java_a3 == nil or java_is(java_a3, "MultipassState")) end, "ClassOrInterfaceType:PathFindingNode,ClassOrInterfaceType:PathFindingNode,ClassOrInterfaceType:MultipassState")
 
 
 -- throws Exception
@@ -347,7 +374,7 @@ function PathFinder:findPath(start, target)
         until not (not (self.openPriorityQueue:isEmpty()))
         error(require("java.lang.RuntimeException").new(), 0)
 end
-java_overload(PathFinder, "findPath", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) end)
+java_overload(PathFinder, "findPath", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) end, "ClassOrInterfaceType:GeographicMapCellPosition,ClassOrInterfaceType:GeographicMapCellPosition")
 
 
 -- throws Exception
@@ -372,7 +399,7 @@ function PathFinder:findPathStart(start, target, multipassState)
         self.openPriorityQueue:add(startNode)
         multipassState.step = multipassState.step + 1
 end
-java_overload(PathFinder, "findPathStart", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) and (java_a3 == nil or java_is(java_a3, "MultipassState")) end)
+java_overload(PathFinder, "findPathStart", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) and (java_a3 == nil or java_is(java_a3, "MultipassState")) end, "ClassOrInterfaceType:GeographicMapCellPosition,ClassOrInterfaceType:GeographicMapCellPosition,ClassOrInterfaceType:MultipassState")
 
 
 -- throws Exception
@@ -423,7 +450,7 @@ function PathFinder:findPathEnd(start, target, multipassState)
         until not (not (self.openPriorityQueue:isEmpty()))
         error(require("java.lang.RuntimeException").new(), 0)
 end
-java_overload(PathFinder, "findPathEnd", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) and (java_a3 == nil or java_is(java_a3, "MultipassState")) end)
+java_overload(PathFinder, "findPathEnd", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) and (java_a2 == nil or java_is(java_a2, "GeographicMapCellPosition")) and (java_a3 == nil or java_is(java_a3, "MultipassState")) end, "ClassOrInterfaceType:GeographicMapCellPosition,ClassOrInterfaceType:GeographicMapCellPosition,ClassOrInterfaceType:MultipassState")
 
 
 function PathFinder:extractPath(start, current)
@@ -436,7 +463,7 @@ function PathFinder:extractPath(start, current)
         self.basicArrayListUtil:reverse(path)
         return path
 end
-java_overload(PathFinder, "extractPath", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) and (java_a2 == nil or java_is(java_a2, "PathFindingNodeCost")) end)
+java_overload(PathFinder, "extractPath", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) and (java_a2 == nil or java_is(java_a2, "PathFindingNodeCost")) end, "ClassOrInterfaceType:GeographicMapCellPosition,ClassOrInterfaceType:PathFindingNodeCost")
 
 return PathFinder
 

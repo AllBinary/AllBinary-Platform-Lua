@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.input.TestingInputSingleton"] = TestingInputS
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -47,8 +48,10 @@ local TestInputInterface = java_lazy("org.allbinary.game.input.TestInputInterfac
 
 local function java_new_array(default, size, ...)
     local array = {n = size}
-    for index = 1, size do
-        if select("#", ...) > 0 then array[index] = java_new_array(default, ...) else array[index] = default end
+    if select("#", ...) > 0 then
+        for index = 1, size do array[index] = java_new_array(default, ...) end
+    else
+        for index = 1, size do array[index] = default end
     end
     return array
 end
@@ -105,6 +108,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -115,22 +120,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -195,7 +222,7 @@ end
 
 function TestingInputSingleton:initInputProcessors()
 end
-java_overload(TestingInputSingleton, "initInputProcessors", 0)
+java_overload(TestingInputSingleton, "initInputProcessors", 0, nil, "")
 
 
 function TestingInputSingleton:initInputProcessorsForTestInput(aTestInputInterface)
@@ -209,7 +236,7 @@ function TestingInputSingleton:initInputProcessorsForTestInput(aTestInputInterfa
         function o:processEvent(allbinaryLayerManager, gameKeyEvent)
                 testInputInterface:up()
             end
-            java_overload(o, "processEvent", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+            java_overload(o, "processEvent", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
             return o
         end)()
         self.inputProcessorArray[Canvas.DOWN + 1] = (function()
@@ -220,7 +247,7 @@ function TestingInputSingleton:initInputProcessorsForTestInput(aTestInputInterfa
         function o:processEvent(allbinaryLayerManager, gameKeyEvent)
                 testInputInterface:down()
             end
-            java_overload(o, "processEvent", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+            java_overload(o, "processEvent", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
             return o
         end)()
         self.inputProcessorArray[Canvas.LEFT + 1] = (function()
@@ -231,7 +258,7 @@ function TestingInputSingleton:initInputProcessorsForTestInput(aTestInputInterfa
         function o:processEvent(allbinaryLayerManager, gameKeyEvent)
                 testInputInterface:left()
             end
-            java_overload(o, "processEvent", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+            java_overload(o, "processEvent", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
             return o
         end)()
         self.inputProcessorArray[Canvas.RIGHT + 1] = (function()
@@ -242,7 +269,7 @@ function TestingInputSingleton:initInputProcessorsForTestInput(aTestInputInterfa
         function o:processEvent(allbinaryLayerManager, gameKeyEvent)
                 testInputInterface:right()
             end
-            java_overload(o, "processEvent", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+            java_overload(o, "processEvent", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
             return o
         end)()
         self.inputProcessorArray[Canvas.KEY_NUM7 + 1] = (function()
@@ -253,7 +280,7 @@ function TestingInputSingleton:initInputProcessorsForTestInput(aTestInputInterfa
         function o:processEvent(allbinaryLayerManager, gameKeyEvent)
                 testInputInterface:strafeLeft()
             end
-            java_overload(o, "processEvent", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+            java_overload(o, "processEvent", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
             return o
         end)()
         self.inputProcessorArray[Canvas.KEY_NUM9 + 1] = (function()
@@ -264,12 +291,12 @@ function TestingInputSingleton:initInputProcessorsForTestInput(aTestInputInterfa
         function o:processEvent(allbinaryLayerManager, gameKeyEvent)
                 testInputInterface:strafeRight()
             end
-            java_overload(o, "processEvent", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end)
+            java_overload(o, "processEvent", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "GameKeyEvent")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:GameKeyEvent")
             return o
         end)()
         GameInputProcessorUtil.init(self.inputProcessorArray)
 end
-java_overload(TestingInputSingleton, "initInputProcessorsForTestInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "TestInputInterface")) end)
+java_overload(TestingInputSingleton, "initInputProcessorsForTestInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "TestInputInterface")) end, "ClassOrInterfaceType:TestInputInterface")
 
 
 -- throws Exception
@@ -283,7 +310,7 @@ function TestingInputSingleton:processInputList(allbinaryLayerManager, list)
             self.inputProcessorArray[key + 1]:processEvent(allbinaryLayerManager, GameKeyEvent.NONE)
         end
 end
-java_overload(TestingInputSingleton, "processInputList", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "BasicArrayList")) end)
+java_overload(TestingInputSingleton, "processInputList", 2, function(java_a1, java_a2) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) and (java_a2 == nil or java_is(java_a2, "BasicArrayList")) end, "ClassOrInterfaceType:AllBinaryLayerManager,ClassOrInterfaceType:BasicArrayList")
 
 
 -- throws Exception
@@ -291,19 +318,19 @@ function TestingInputSingleton:processInput(allbinaryLayerManager)
         self:processInputList(allbinaryLayerManager, self:getGameKeyEventList())
         self:getGameKeyEventList():clear()
 end
-java_overload(TestingInputSingleton, "processInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(TestingInputSingleton, "processInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 function TestingInputSingleton:paint(graphics)
         self.testInputPaintable:paint(graphics)
 end
-java_overload(TestingInputSingleton, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end)
+java_overload(TestingInputSingleton, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")
 
 
 function TestingInputSingleton:implmentsGameInputInterface()
         return true
 end
-java_overload(TestingInputSingleton, "implmentsGameInputInterface", 0)
+java_overload(TestingInputSingleton, "implmentsGameInputInterface", 0, nil, "")
 
 TestingInputSingleton.instance_f = TestingInputSingleton.new()
 

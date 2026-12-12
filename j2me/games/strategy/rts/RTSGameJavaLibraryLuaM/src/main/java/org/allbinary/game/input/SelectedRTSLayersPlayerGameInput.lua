@@ -18,9 +18,10 @@ package.loaded["org.allbinary.game.input.SelectedRTSLayersPlayerGameInput"] = Se
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -66,8 +67,10 @@ local SelectedRTSLayersPlayerUpgradeGameInputProcessor = java_lazy("org.allbinar
 
 local function java_new_array(default, size, ...)
     local array = {n = size}
-    for index = 1, size do
-        if select("#", ...) > 0 then array[index] = java_new_array(default, ...) else array[index] = default end
+    if select("#", ...) > 0 then
+        for index = 1, size do array[index] = java_new_array(default, ...) end
+    else
+        for index = 1, size do array[index] = default end
     end
     return array
 end
@@ -124,6 +127,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -134,22 +139,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -230,7 +257,7 @@ function SelectedRTSLayersPlayerGameInput:setAllBinaryGameLayerManager(allBinary
         self.noMoneyGameNotificationEvent:setBasicColorP(geographicMapInterface:getForegroundBasicColor())
         self.downgradeGameNotificationEvent:setBasicColorP(geographicMapInterface:getForegroundBasicColor())
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "setAllBinaryGameLayerManager", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryGameLayerManager")) end)
+java_overload(SelectedRTSLayersPlayerGameInput, "setAllBinaryGameLayerManager", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryGameLayerManager")) end, "ClassOrInterfaceType:AllBinaryGameLayerManager")
 
 
 function SelectedRTSLayersPlayerGameInput:isSelected(rtsLayer)
@@ -240,7 +267,7 @@ function SelectedRTSLayersPlayerGameInput:isSelected(rtsLayer)
             return false
         end
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "isSelected", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSLayer")) end)
+java_overload(SelectedRTSLayersPlayerGameInput, "isSelected", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSLayer")) end, "ClassOrInterfaceType:RTSLayer")
 
 
 -- throws Exception
@@ -272,7 +299,7 @@ function SelectedRTSLayersPlayerGameInput:upgrade()
             rtsPlayerGameInput:updatePaintable()
         end
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "upgrade", 0)
+java_overload(SelectedRTSLayersPlayerGameInput, "upgrade", 0, nil, "")
 
 
 -- throws Exception
@@ -300,7 +327,7 @@ function SelectedRTSLayersPlayerGameInput:downgrade()
             rtsPlayerGameInput:updatePaintable()
         end
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "downgrade", 0)
+java_overload(SelectedRTSLayersPlayerGameInput, "downgrade", 0, nil, "")
 
 
 function SelectedRTSLayersPlayerGameInput:initInputProcessors()
@@ -308,7 +335,7 @@ function SelectedRTSLayersPlayerGameInput:initInputProcessors()
         self.inputProcessorArray[Canvas.KEY_NUM3 + 1] = SelectedRTSLayersPlayerDowngradeGameInputProcessor.new(self)
         GameInputProcessorUtil.init(self.inputProcessorArray)
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "initInputProcessors", 0)
+java_overload(SelectedRTSLayersPlayerGameInput, "initInputProcessors", 0, nil, "")
 
 
 -- throws Exception
@@ -317,7 +344,7 @@ function SelectedRTSLayersPlayerGameInput:processInputKey(key)
             self.inputProcessorArray[key + 1]:processEvent(AllBinaryGameLayerManager.getNullInstance(), GameKeyEvent.NONE)
         end
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "processInputKey", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(SelectedRTSLayersPlayerGameInput, "processInputKey", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 -- throws Exception
@@ -342,13 +369,13 @@ function SelectedRTSLayersPlayerGameInput:processInput(layerManager)
             self.logUtil:put(self.commonStrings.EXCEPTION, self, self.gameInputStrings.PROCESS_INPUT, e)
         end
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "processInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end)
+java_overload(SelectedRTSLayersPlayerGameInput, "processInput", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
 
 
 function SelectedRTSLayersPlayerGameInput:getSelectedBasicArrayList()
         return self.selectedRTSLayersList
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "getSelectedBasicArrayList", 0)
+java_overload(SelectedRTSLayersPlayerGameInput, "getSelectedBasicArrayList", 0, nil, "")
 
 
 function SelectedRTSLayersPlayerGameInput:addSelectedRTSLayer(selectedLayer)
@@ -363,7 +390,7 @@ function SelectedRTSLayersPlayerGameInput:addSelectedRTSLayer(selectedLayer)
         end
         self.paintSelectedRTSLayersList = self.selectedRTSLayersList
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "addSelectedRTSLayer", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSLayer")) end)
+java_overload(SelectedRTSLayersPlayerGameInput, "addSelectedRTSLayer", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "RTSLayer")) end, "ClassOrInterfaceType:RTSLayer")
 
 
 function SelectedRTSLayersPlayerGameInput:setSelectedRTSLayer(selectedLayer)
@@ -388,7 +415,7 @@ function SelectedRTSLayersPlayerGameInput:setSelectedRTSLayer(selectedLayer)
         end
         self.paintSelectedRTSLayersList = self.selectedRTSLayersList
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "setSelectedRTSLayer", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CollidableDestroyableDamageableLayer")) end)
+java_overload(SelectedRTSLayersPlayerGameInput, "setSelectedRTSLayer", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "CollidableDestroyableDamageableLayer")) end, "ClassOrInterfaceType:CollidableDestroyableDamageableLayer")
 
 
 function SelectedRTSLayersPlayerGameInput:getLastSelectedRtsLayer()
@@ -398,7 +425,7 @@ function SelectedRTSLayersPlayerGameInput:getLastSelectedRtsLayer()
             return CollidableDestroyableDamageableLayer.getNullInstance()
         end
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "getLastSelectedRtsLayer", 0)
+java_overload(SelectedRTSLayersPlayerGameInput, "getLastSelectedRtsLayer", 0, nil, "")
 
 
 function SelectedRTSLayersPlayerGameInput:selectAllPreselected()
@@ -411,7 +438,7 @@ function SelectedRTSLayersPlayerGameInput:selectAllPreselected()
             rtsLayer:select()
         end
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "selectAllPreselected", 0)
+java_overload(SelectedRTSLayersPlayerGameInput, "selectAllPreselected", 0, nil, "")
 
 
 function SelectedRTSLayersPlayerGameInput:deselectAllPreselected()
@@ -425,7 +452,7 @@ function SelectedRTSLayersPlayerGameInput:deselectAllPreselected()
         end
         self.preSelectedRTSLayersList:clear()
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "deselectAllPreselected", 0)
+java_overload(SelectedRTSLayersPlayerGameInput, "deselectAllPreselected", 0, nil, "")
 
 
 function SelectedRTSLayersPlayerGameInput:deselectAll()
@@ -434,7 +461,7 @@ function SelectedRTSLayersPlayerGameInput:deselectAll()
             rtsLayer:deselect()
         end
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "deselectAll", 0)
+java_overload(SelectedRTSLayersPlayerGameInput, "deselectAll", 0, nil, "")
 
 
 function SelectedRTSLayersPlayerGameInput:isAnyRTSLayerSelected()
@@ -443,19 +470,19 @@ function SelectedRTSLayersPlayerGameInput:isAnyRTSLayerSelected()
         end
         return true
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "isAnyRTSLayerSelected", 0)
+java_overload(SelectedRTSLayersPlayerGameInput, "isAnyRTSLayerSelected", 0, nil, "")
 
 
 function SelectedRTSLayersPlayerGameInput:getPaintSelectedRTSLayersList()
         return self.paintSelectedRTSLayersList
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "getPaintSelectedRTSLayersList", 0)
+java_overload(SelectedRTSLayersPlayerGameInput, "getPaintSelectedRTSLayersList", 0, nil, "")
 
 
 function SelectedRTSLayersPlayerGameInput:getPreSelectedRTSLayersList()
         return self.preSelectedRTSLayersList
 end
-java_overload(SelectedRTSLayersPlayerGameInput, "getPreSelectedRTSLayersList", 0)
+java_overload(SelectedRTSLayersPlayerGameInput, "getPreSelectedRTSLayersList", 0, nil, "")
 
 return SelectedRTSLayersPlayerGameInput
 

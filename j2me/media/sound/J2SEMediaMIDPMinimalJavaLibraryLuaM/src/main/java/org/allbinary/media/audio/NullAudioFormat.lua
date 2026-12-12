@@ -18,9 +18,10 @@ package.loaded["org.allbinary.media.audio.NullAudioFormat"] = NullAudioFormat
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -28,7 +29,7 @@ local function java_real(class)
     return class
 end
 
--- local AudioFormat = require("javax.sound.sampled.AudioFormat")
+local AudioFormat = java_lazy("javax.sound.sampled.AudioFormat")
 
 local function java_idiv(a, b)
     local q = a / b

@@ -18,9 +18,10 @@ package.loaded["org.allbinary.animation.compound.AutoCompoundRotationAnimation"]
 
 require("java.lang.String")
 local function java_lazy(name)
+    local module
     return setmetatable({}, {__jmodule = name,
-        __index = function(_, key) return require(name)[key] end,
-        __newindex = function(_, key, value) require(name)[key] = value end})
+        __index = function(_, key) module = module or require(name) return module[key] end,
+        __newindex = function(_, key, value) module = module or require(name) module[key] = value end})
 end
 local function java_real(class)
     local metatable = type(class) == "table" and getmetatable(class)
@@ -87,6 +88,8 @@ local function java_is(object, name)
 end
 
 local function java_super_init(base, self, ...)
+    local proxy = getmetatable(base)
+    if type(proxy) == "table" and rawget(proxy, "__jmodule") then base = require(proxy.__jmodule) end
     local init = rawget(base, "_jinit")
     if init ~= nil then return init(self, ...) end
     if base.new ~= nil then
@@ -97,22 +100,44 @@ local function java_super_init(base, self, ...)
     end
 end
 
-local function java_overload(class, name, count, test)
+local function java_overload(class, name, count, test, signature)
     local parent = getmetatable(class)
     local base = parent and parent.__index
     if type(base) ~= "table" or base == class then return end
     local override = rawget(class, name)
     local mangled = name .. "_j" .. count
+    local signatureKey = mangled .. "__jsignature"
     -- an inherited overload with the same count and other parameter types (Control.drawBackground(hDC, rect, pixel, tx, ty)
-    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override
-    local typed = function(self, ...)
-        if test == nil or test(...) then return override(self, ...) end
+    -- and Canvas.drawBackground(gc, x, y, width, height)) is called when the arguments do not match the override.
+    -- The inherited method is found at the first call (the base class can still be loading at definition time) and kept:
+    -- false when there is none or it has the same Java parameter types (an override, not an overload), then no type test
+    local resolved = nil
+    local function resolve()
         local inherited = base[mangled]
         if inherited == nil then local plain = base[name] if plain ~= nil and plain ~= base[name .. "__jdispatcher"] then inherited = plain end end
-        if inherited == nil or inherited == override then return override(self, ...) end
-        return inherited(self, ...)
+        if inherited == nil or inherited == override then return false end
+        if signature ~= nil then
+            local current = base
+            while type(current) == "table" do
+                if rawget(current, mangled) ~= nil then
+                    if rawget(current, signatureKey) == signature then return false end
+                    break
+                end
+                local up = getmetatable(current)
+                up = up and up.__index
+                if up == current then up = nil end
+                current = up
+            end
+        end
+        return inherited
+    end
+    local typed = function(self, ...)
+        if resolved == nil then resolved = resolve() end
+        if resolved == false or test == nil or test(...) then return override(self, ...) end
+        return resolved(self, ...)
     end
     class[mangled] = typed
+    if signature ~= nil then class[signatureKey] = signature end
     -- the inherited method is looked up at the call: the base class can still be loading (require cycle)
     local dispatcher = function(self, ...)
         if select("#", ...) == count then return typed(self, ...) end
@@ -173,33 +198,33 @@ end
 function AutoCompoundRotationAnimation:setFrame(index)
         self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:setFrame(index)
 end
-java_overload(AutoCompoundRotationAnimation, "setFrame", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(AutoCompoundRotationAnimation, "setFrame", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function AutoCompoundRotationAnimation:getFrame()
         return self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:getFrame()
 end
-java_overload(AutoCompoundRotationAnimation, "getFrame", 0)
+java_overload(AutoCompoundRotationAnimation, "getFrame", 0, nil, "")
 
 
 -- throws Exception
 function AutoCompoundRotationAnimation:getAnimationSize()
         return self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:getAnimationSize()
 end
-java_overload(AutoCompoundRotationAnimation, "getAnimationSize", 0)
+java_overload(AutoCompoundRotationAnimation, "getAnimationSize", 0, nil, "")
 
 
 function AutoCompoundRotationAnimation:getSize()
         return self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:getSize()
 end
-java_overload(AutoCompoundRotationAnimation, "getSize", 0)
+java_overload(AutoCompoundRotationAnimation, "getSize", 0, nil, "")
 
 
 function AutoCompoundRotationAnimation:previousFrame()
         self.circularIndexUtil:previous()
         self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:previousFrame()
 end
-java_overload(AutoCompoundRotationAnimation, "previousFrame", 0)
+java_overload(AutoCompoundRotationAnimation, "previousFrame", 0, nil, "")
 
 
 -- throws Exception
@@ -207,48 +232,48 @@ function AutoCompoundRotationAnimation:nextFrame()
         self.circularIndexUtil:next()
         self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:nextFrame()
 end
-java_overload(AutoCompoundRotationAnimation, "nextFrame", 0)
+java_overload(AutoCompoundRotationAnimation, "nextFrame", 0, nil, "")
 
 
 function AutoCompoundRotationAnimation:previousRotation()
         self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:previousRotation()
 end
-java_overload(AutoCompoundRotationAnimation, "previousRotation", 0)
+java_overload(AutoCompoundRotationAnimation, "previousRotation", 0, nil, "")
 
 
 function AutoCompoundRotationAnimation:nextRotation()
         self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:nextRotation()
 end
-java_overload(AutoCompoundRotationAnimation, "nextRotation", 0)
+java_overload(AutoCompoundRotationAnimation, "nextRotation", 0, nil, "")
 
 
 function AutoCompoundRotationAnimation:setSequence(sequence)
 end
-java_overload(AutoCompoundRotationAnimation, "setSequence", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and (java_a1.jt == nil or java_a1.jt == "I") and (java_a1[1] == nil or math.type(java_a1[1]) == "integer"))) end)
+java_overload(AutoCompoundRotationAnimation, "setSequence", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and (java_a1.jt == nil or java_a1.jt == "I") and (java_a1[1] == nil or math.type(java_a1[1]) == "integer"))) end, "ArrayType:[INT:")
 
 
 function AutoCompoundRotationAnimation:getSequence()
         return PrimitiveIntUtil.getArrayInstance()
 end
-java_overload(AutoCompoundRotationAnimation, "getSequence", 0)
+java_overload(AutoCompoundRotationAnimation, "getSequence", 0, nil, "")
 
 
 function AutoCompoundRotationAnimation:paintXY(graphics, x, y)
         self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:paintXY(graphics, x, y)
 end
-java_overload(AutoCompoundRotationAnimation, "paintXY", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and type(java_a3) == "number" end)
+java_overload(AutoCompoundRotationAnimation, "paintXY", 3, function(java_a1, java_a2, java_a3) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and type(java_a3) == "number" end, "ClassOrInterfaceType:Graphics,INT:,INT:")
 
 
 function AutoCompoundRotationAnimation:paintThreedXYZ(graphics, x, y, z)
         self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:paintThreedXYZ(graphics, x, y, z)
 end
-java_overload(AutoCompoundRotationAnimation, "paintThreedXYZ", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and type(java_a3) == "number" and type(java_a4) == "number" end)
+java_overload(AutoCompoundRotationAnimation, "paintThreedXYZ", 4, function(java_a1, java_a2, java_a3, java_a4) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) and type(java_a2) == "number" and type(java_a3) == "number" and type(java_a4) == "number" end, "ClassOrInterfaceType:Graphics,INT:,INT:,INT:")
 
 
 function AutoCompoundRotationAnimation:getCurrentAnimation()
         return self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]
 end
-java_overload(AutoCompoundRotationAnimation, "getCurrentAnimation", 0)
+java_overload(AutoCompoundRotationAnimation, "getCurrentAnimation", 0, nil, "")
 
 
 function AutoCompoundRotationAnimation:nextAnimation()
@@ -256,7 +281,7 @@ function AutoCompoundRotationAnimation:nextAnimation()
         self.circularIndexUtil:next()
         self:setFrame(frame)
 end
-java_overload(AutoCompoundRotationAnimation, "nextAnimation", 0)
+java_overload(AutoCompoundRotationAnimation, "nextAnimation", 0, nil, "")
 
 
 function AutoCompoundRotationAnimation:previousAnimation()
@@ -264,7 +289,7 @@ function AutoCompoundRotationAnimation:previousAnimation()
         self.circularIndexUtil:previous()
         self:setFrame(frame)
 end
-java_overload(AutoCompoundRotationAnimation, "previousAnimation", 0)
+java_overload(AutoCompoundRotationAnimation, "previousAnimation", 0, nil, "")
 
 
 function AutoCompoundRotationAnimation:setAnimation(index)
@@ -272,49 +297,49 @@ function AutoCompoundRotationAnimation:setAnimation(index)
         self.circularIndexUtil:setIndex(index)
         self:setFrame(frame)
 end
-java_overload(AutoCompoundRotationAnimation, "setAnimation", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(AutoCompoundRotationAnimation, "setAnimation", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 
 
 function AutoCompoundRotationAnimation:setFrameByDirection(direction)
         self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:setFrameByDirection(direction)
 end
-java_overload(AutoCompoundRotationAnimation, "setFrameByDirection", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Direction")) end)
+java_overload(AutoCompoundRotationAnimation, "setFrameByDirection", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Direction")) end, "ClassOrInterfaceType:Direction")
 
 
 function AutoCompoundRotationAnimation:setFrameToAngle(angle)
         self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:setFrameToAngle(angle)
 end
-java_overload(AutoCompoundRotationAnimation, "setFrameToAngle", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Angle")) end)
+java_overload(AutoCompoundRotationAnimation, "setFrameToAngle", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Angle")) end, "ClassOrInterfaceType:Angle")
 
 
 function AutoCompoundRotationAnimation:adjustFrameToAngle(newAngle)
         self:adjustFrame(newAngle:getValue())
 end
-java_overload(AutoCompoundRotationAnimation, "adjustFrameToAngle", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Angle")) end)
+java_overload(AutoCompoundRotationAnimation, "adjustFrameToAngle", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Angle")) end, "ClassOrInterfaceType:Angle")
 
 
 function AutoCompoundRotationAnimation:adjustFrame(angle)
         self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:adjustFrame(angle)
 end
-java_overload(AutoCompoundRotationAnimation, "adjustFrame", 1, function(java_a1) return true and type(java_a1) == "number" end)
+java_overload(AutoCompoundRotationAnimation, "adjustFrame", 1, function(java_a1) return true and type(java_a1) == "number" end, "SHORT:")
 
 
 function AutoCompoundRotationAnimation:getAngleInfoP()
         return self.animationInterfaceArray[self.circularIndexUtil:getIndex() + 1]:getAngleInfoP()
 end
-java_overload(AutoCompoundRotationAnimation, "getAngleInfoP", 0)
+java_overload(AutoCompoundRotationAnimation, "getAngleInfoP", 0, nil, "")
 
 
 function AutoCompoundRotationAnimation:getAnimationInterfaceArray()
         return self.animationInterfaceArray
 end
-java_overload(AutoCompoundRotationAnimation, "getAnimationInterfaceArray", 0)
+java_overload(AutoCompoundRotationAnimation, "getAnimationInterfaceArray", 0, nil, "")
 
 
 function AutoCompoundRotationAnimation:setAnimationInterfaceArray(animationInterfaceArray)
         self.animationInterfaceArray = animationInterfaceArray
 end
-java_overload(AutoCompoundRotationAnimation, "setAnimationInterfaceArray", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) end)
+java_overload(AutoCompoundRotationAnimation, "setAnimationInterfaceArray", 1, function(java_a1) return true and (java_a1 == nil or (type(java_a1) == "table" and getmetatable(java_a1) == nil and java_a1.jt == nil and (java_a1[1] == nil or type(java_a1[1]) == "table"))) end, "ArrayType:[ClassOrInterfaceType:RotationAnimation")
 
 
 -- throws Exception
@@ -326,7 +351,7 @@ function AutoCompoundRotationAnimation:set(gl)
             end
         end
 end
-java_overload(AutoCompoundRotationAnimation, "set", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GL")) end)
+java_overload(AutoCompoundRotationAnimation, "set", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GL")) end, "ClassOrInterfaceType:GL")
 
 return AutoCompoundRotationAnimation
 
