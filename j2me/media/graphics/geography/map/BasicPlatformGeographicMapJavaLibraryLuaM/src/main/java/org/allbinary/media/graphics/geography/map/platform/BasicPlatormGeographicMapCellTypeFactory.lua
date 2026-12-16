@@ -151,6 +151,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -169,11 +178,11 @@ BasicPlatormGeographicMapCellTypeFactory.javaClassName = "org.allbinary.media.gr
 setmetatable(BasicPlatormGeographicMapCellTypeFactory, {__index = GeographicMapCellTypeFactory})
 
 function BasicPlatormGeographicMapCellTypeFactory:_init_fields()
-    self.enumerationUtil = EnumerationUtil.getInstance()
+    self.enumerationUtil_pBasicPlatormGeographicMapCellTypeFactory = EnumerationUtil.getInstance()
     if self.BLOCK_CELL_TYPE == nil then self.BLOCK_CELL_TYPE = nil end
     if self.JUMP_THRU_CELL_TYPE == nil then self.JUMP_THRU_CELL_TYPE = nil end
     if self.LADDER_CELL_TYPE == nil then self.LADDER_CELL_TYPE = nil end
-    if self.maxTileId == nil then self.maxTileId = 0 end
+    if self.maxTileId_pBasicPlatormGeographicMapCellTypeFactory == nil then self.maxTileId_pBasicPlatormGeographicMapCellTypeFactory = 0 end
 end
 
 
@@ -182,7 +191,7 @@ function BasicPlatormGeographicMapCellTypeFactory._jinit(self, tileTypeToTileIds
     BasicPlatormGeographicMapCellTypeFactory._init_fields(self)
         local commonStrings = CommonStrings.getInstance()
         self.logUtil:putF(commonStrings.START, self, commonStrings.INIT)
-        self.maxTileId = maxTileId
+        self.maxTileId_pBasicPlatormGeographicMapCellTypeFactory = maxTileId
         GeographicMapCellType.new(0, 0)
         local BLOCK_CELL_TYPE = BasicPlatormGeographicMapCellType.createType(1)
         local JUMP_THRU_CELL_TYPE = BLOCK_CELL_TYPE
@@ -194,8 +203,8 @@ function BasicPlatormGeographicMapCellTypeFactory._jinit(self, tileTypeToTileIds
         local idsWithTypeList = nil
         local key = nil
         local basicPlatormGeographicMapCellType = nil
-        while self.enumerationUtil:hasMoreElements(enumeration) do
-            key = self.enumerationUtil:nextElement(enumeration)
+        while self.enumerationUtil_pBasicPlatormGeographicMapCellTypeFactory:hasMoreElements(enumeration) do
+            key = self.enumerationUtil_pBasicPlatormGeographicMapCellTypeFactory:nextElement(enumeration)
             self.logUtil:putF(key, self, commonStrings.INIT)
             idsWithTypeList = tileTypeToTileIdsMap:get(key)
             basicPlatormGeographicMapCellType = BasicPlatormGeographicMapCellType.new(idsWithTypeList)
@@ -212,8 +221,8 @@ function BasicPlatormGeographicMapCellTypeFactory._jinit(self, tileTypeToTileIds
         self.BLOCK_CELL_TYPE = BLOCK_CELL_TYPE
         self.JUMP_THRU_CELL_TYPE = JUMP_THRU_CELL_TYPE
         self.LADDER_CELL_TYPE = LADDER_CELL_TYPE
-        GeographicMapCellType.new(self.maxTileId - 1, 0)
-        GeographicMapCellType.new(self.maxTileId - 2, 0)
+        GeographicMapCellType.new(self.maxTileId_pBasicPlatormGeographicMapCellTypeFactory - 1, 0)
+        GeographicMapCellType.new(self.maxTileId_pBasicPlatormGeographicMapCellTypeFactory - 2, 0)
     return self
 end
 
@@ -225,13 +234,13 @@ end
 
 
 function BasicPlatormGeographicMapCellTypeFactory:getStartType()
-        return self.maxTileId - 1
+        return self.maxTileId_pBasicPlatormGeographicMapCellTypeFactory - 1
 end
 java_overload(BasicPlatormGeographicMapCellTypeFactory, "getStartType", 0, nil, "")
 
 
 function BasicPlatormGeographicMapCellTypeFactory:getEndType()
-        return self.maxTileId - 2
+        return self.maxTileId_pBasicPlatormGeographicMapCellTypeFactory - 2
 end
 java_overload(BasicPlatormGeographicMapCellTypeFactory, "getEndType", 0, nil, "")
 

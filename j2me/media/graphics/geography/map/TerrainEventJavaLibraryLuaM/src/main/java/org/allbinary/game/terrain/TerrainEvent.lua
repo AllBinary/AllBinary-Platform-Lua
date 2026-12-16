@@ -147,6 +147,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -165,7 +174,7 @@ TerrainEvent.javaClassName = "org.allbinary.game.terrain.TerrainEvent"
 setmetatable(TerrainEvent, {__index = AllBinaryEventObject})
 
 function TerrainEvent:_init_fields()
-    self.basicTerrainInfo = BasicTerrainInfo.NULL_BASIC_TERRAIN_INFO
+    self.basicTerrainInfo_pTerrainEvent = BasicTerrainInfo.NULL_BASIC_TERRAIN_INFO
 end
 
 
@@ -173,7 +182,7 @@ function TerrainEvent._jinit(self, basicTerrainInfo)
     java_super_init(AllBinaryEventObject, self, basicTerrainInfo)
     TerrainEvent._init_fields(self)
         -- super(...) made self above
-        self:setBasicTerrainInfo(self.basicTerrainInfo)
+        self:setBasicTerrainInfo(self.basicTerrainInfo_pTerrainEvent)
     return self
 end
 
@@ -188,7 +197,7 @@ function TerrainEvent:toString()
         local stringBuffer = StringMaker.new()
         stringBuffer:append("TerrainEvent: \n")
         stringBuffer:append("LayerInterface: ")
-        stringBuffer:append(tostring(self.basicTerrainInfo))
+        stringBuffer:append(tostring(self.basicTerrainInfo_pTerrainEvent))
         return tostring(stringBuffer)
 end
 java_overload(TerrainEvent, "toString", 0, nil, "")
@@ -196,19 +205,19 @@ TerrainEvent.__tostring = function(self) return self:toString() end
 
 
 function TerrainEvent:getBasicTerrainInfo()
-        return self.basicTerrainInfo
+        return self.basicTerrainInfo_pTerrainEvent
 end
 java_overload(TerrainEvent, "getBasicTerrainInfo", 0, nil, "")
 
 
 function TerrainEvent:setBasicTerrainInfo(basicTerrainInfo)
-        self.basicTerrainInfo = basicTerrainInfo
+        self.basicTerrainInfo_pTerrainEvent = basicTerrainInfo
 end
 java_overload(TerrainEvent, "setBasicTerrainInfo", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicTerrainInfo")) end, "ClassOrInterfaceType:BasicTerrainInfo")
 
 
 function TerrainEvent:setBasicTerrainInfoForCircularStaticPool(basicTerrainInfo)
-        self.basicTerrainInfo = basicTerrainInfo
+        self.basicTerrainInfo_pTerrainEvent = basicTerrainInfo
 end
 java_overload(TerrainEvent, "setBasicTerrainInfoForCircularStaticPool", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "BasicTerrainInfo")) end, "ClassOrInterfaceType:BasicTerrainInfo")
 

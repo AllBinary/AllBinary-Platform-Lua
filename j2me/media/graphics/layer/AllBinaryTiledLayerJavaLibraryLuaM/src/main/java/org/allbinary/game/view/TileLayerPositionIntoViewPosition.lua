@@ -174,6 +174,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -192,7 +201,7 @@ TileLayerPositionIntoViewPosition.javaClassName = "org.allbinary.game.view.TileL
 setmetatable(TileLayerPositionIntoViewPosition, {__index = ViewPosition})
 
 function TileLayerPositionIntoViewPosition:_init_fields()
-    self.tiledLayer = NullLayer.getInstance()
+    self.tiledLayer_pTileLayerPositionIntoViewPosition = NullLayer.getInstance()
 end
 
 
@@ -211,25 +220,25 @@ end
 
 
 function TileLayerPositionIntoViewPosition:getX()
-        return java_super(ViewPosition, "getX", 0)(self) - self.tiledLayer:getXP()
+        return java_super(ViewPosition, "getX", 0)(self) - self.tiledLayer_pTileLayerPositionIntoViewPosition:getXP()
 end
 java_overload(TileLayerPositionIntoViewPosition, "getX", 0, nil, "")
 
 
 function TileLayerPositionIntoViewPosition:getY()
-        return java_super(ViewPosition, "getY", 0)(self) - self.tiledLayer:getYP()
+        return java_super(ViewPosition, "getY", 0)(self) - self.tiledLayer_pTileLayerPositionIntoViewPosition:getYP()
 end
 java_overload(TileLayerPositionIntoViewPosition, "getY", 0, nil, "")
 
 
 function TileLayerPositionIntoViewPosition:getZ()
-        return java_super(ViewPosition, "getZ", 0)(self) - self.tiledLayer:getZP()
+        return java_super(ViewPosition, "getZ", 0)(self) - self.tiledLayer_pTileLayerPositionIntoViewPosition:getZP()
 end
 java_overload(TileLayerPositionIntoViewPosition, "getZ", 0, nil, "")
 
 
 function TileLayerPositionIntoViewPosition:setTiledLayer(tiledLayer)
-        self.tiledLayer = tiledLayer
+        self.tiledLayer_pTileLayerPositionIntoViewPosition = tiledLayer
 end
 java_overload(TileLayerPositionIntoViewPosition, "setTiledLayer", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryTiledLayer")) end, "ClassOrInterfaceType:AllBinaryTiledLayer")
 

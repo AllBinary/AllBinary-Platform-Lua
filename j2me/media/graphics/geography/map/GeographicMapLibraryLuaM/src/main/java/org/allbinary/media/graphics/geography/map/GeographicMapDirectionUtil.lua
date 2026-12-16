@@ -54,6 +54,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -71,9 +80,9 @@ GeographicMapDirectionUtil.className = "GeographicMapDirectionUtil"
 GeographicMapDirectionUtil.javaClassName = "org.allbinary.media.graphics.geography.map.GeographicMapDirectionUtil"
 
 function GeographicMapDirectionUtil:_init_fields()
-    self.MESSAGE = "Cell Position should have been cached!!!"
-    self.ERROR = "Error: "
-    self.EQUAL = " == "
+    self.MESSAGE_pGeographicMapDirectionUtil = "Cell Position should have been cached!!!"
+    self.ERROR_pGeographicMapDirectionUtil = "Error: "
+    self.EQUAL_pGeographicMapDirectionUtil = " == "
 end
 
 
@@ -112,7 +121,7 @@ function GeographicMapDirectionUtil:getDirectionFromCellPositionToAdjacentCellPo
         elseif rawequal(fromGeographicMapCellPosition, toGeographicMapCellPosition) then
             return directionFactory.NO_DIRECTION
         elseif rawequal(fromRow, goRow) and rawequal(fromColumn, goColumn) then
-            error(require("java.lang.Exception").new(self.MESSAGE), 0)
+            error(require("java.lang.Exception").new(self.MESSAGE_pGeographicMapDirectionUtil), 0)
         end
         return directionFactory.NOT_BORDERED_WITH
 end
@@ -152,7 +161,7 @@ function GeographicMapDirectionUtil:getEightDirectionFromCellPositionToAdjacentC
         elseif rawequal(fromGeographicMapCellPosition, toGeographicMapCellPosition) then
             return directionFactory.NO_DIRECTION
         elseif rawequal(fromRow, goRow) and rawequal(fromColumn, goColumn) then
-            error(require("java.lang.Exception").new(self.MESSAGE), 0)
+            error(require("java.lang.Exception").new(self.MESSAGE_pGeographicMapDirectionUtil), 0)
         end
         return directionFactory.NOT_BORDERED_WITH
 end
@@ -214,9 +223,9 @@ function GeographicMapDirectionUtil:getEightDirectionFromCellPositionToCellPosit
             end
         end
         local stringBuffer = StringMaker.new()
-        stringBuffer:append(self.ERROR)
+        stringBuffer:append(self.ERROR_pGeographicMapDirectionUtil)
         stringBuffer:append(CellPosition.toStringCellPosition(fromGeographicMapCellPosition))
-        stringBuffer:append(self.EQUAL)
+        stringBuffer:append(self.EQUAL_pGeographicMapDirectionUtil)
         stringBuffer:append(CellPosition.toStringCellPosition(toGeographicMapCellPosition))
         error(require("java.lang.Exception").new(tostring(stringBuffer)), 0)
 end

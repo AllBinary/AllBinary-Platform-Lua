@@ -40,6 +40,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -57,7 +66,7 @@ TerrainEventCircularStaticPool.className = "TerrainEventCircularStaticPool"
 TerrainEventCircularStaticPool.javaClassName = "org.allbinary.game.terrain.TerrainEventCircularStaticPool"
 
 function TerrainEventCircularStaticPool:_init_fields()
-    self.EVENT_POOL = AllBinaryEventCircularPool.new(20)
+    self.EVENT_POOL_pTerrainEventCircularStaticPool = AllBinaryEventCircularPool.new(20)
 end
 
 function TerrainEventCircularStaticPool._jinit(self)
@@ -76,13 +85,13 @@ end
 
 
 function TerrainEventCircularStaticPool:init()
-        self.EVENT_POOL:initAllBinaryEventCircularPool(TerrainEventFactory.new())
+        self.EVENT_POOL_pTerrainEventCircularStaticPool:initAllBinaryEventCircularPool(TerrainEventFactory.new())
 end
 
 
 -- throws Exception
 function TerrainEventCircularStaticPool:getNext(basicTerrainInfo)
-        local trackingEvent = self.EVENT_POOL:getNextInstance()
+        local trackingEvent = self.EVENT_POOL_pTerrainEventCircularStaticPool:getNextInstance()
         trackingEvent:setBasicTerrainInfoForCircularStaticPool(basicTerrainInfo)
         return trackingEvent
 end

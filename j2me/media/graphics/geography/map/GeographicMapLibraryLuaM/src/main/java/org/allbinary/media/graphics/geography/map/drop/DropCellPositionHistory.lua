@@ -41,6 +41,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -58,9 +67,9 @@ DropCellPositionHistory.className = "DropCellPositionHistory"
 DropCellPositionHistory.javaClassName = "org.allbinary.media.graphics.geography.map.drop.DropCellPositionHistory"
 
 function DropCellPositionHistory:_init_fields()
-    self.cellPositionFactory = CellPositionFactory.getInstance()
-    self.positionList = BasicArrayListD.new()
-    self.layerList = BasicArrayListD.new()
+    self.cellPositionFactory_pDropCellPositionHistory = CellPositionFactory.getInstance()
+    self.positionList_pDropCellPositionHistory = BasicArrayListD.new()
+    self.layerList_pDropCellPositionHistory = BasicArrayListD.new()
 end
 
 function DropCellPositionHistory._jinit(self)
@@ -79,8 +88,8 @@ end
 
 
 function DropCellPositionHistory:add(cellPosition, layerInterface)
-        self.positionList:add(cellPosition)
-        self.layerList:add(layerInterface)
+        self.positionList_pDropCellPositionHistory:add(cellPosition)
+        self.layerList_pDropCellPositionHistory:add(layerInterface)
 end
 
 
@@ -92,10 +101,10 @@ end
 
 
 function DropCellPositionHistory:remove(cellPosition)
-        local index = self.positionList:indexOf(cellPosition)
+        local index = self.positionList_pDropCellPositionHistory:indexOf(cellPosition)
         if index >= 0 then
-            self.positionList:removeAt(index)
-            self.layerList:removeAt(index)
+            self.positionList_pDropCellPositionHistory:removeAt(index)
+            self.layerList_pDropCellPositionHistory:removeAt(index)
         end
 end
 
@@ -103,23 +112,23 @@ end
 function DropCellPositionHistory:removeAll(layerInterface)
         local index = 0
         while not rawequal(index, -1) do
-            index = self.layerList:indexOf(layerInterface)
+            index = self.layerList_pDropCellPositionHistory:indexOf(layerInterface)
             if index >= 0 then
-                self.positionList:removeAt(index)
-                self.layerList:removeAt(index)
+                self.positionList_pDropCellPositionHistory:removeAt(index)
+                self.layerList_pDropCellPositionHistory:removeAt(index)
             end
         end
 end
 
 
 function DropCellPositionHistory:clear()
-        self.positionList:clear()
-        self.layerList:clear()
+        self.positionList_pDropCellPositionHistory:clear()
+        self.layerList_pDropCellPositionHistory:clear()
 end
 
 
 function DropCellPositionHistory:isCellPositionWithDrop(cellPosition)
-        return self.positionList:contains(cellPosition)
+        return self.positionList_pDropCellPositionHistory:contains(cellPosition)
 end
 
 
@@ -141,14 +150,14 @@ function DropCellPositionHistory:getCellPositionWithDrop(list)
                 return cellPosition
             end
         end
-        return self.cellPositionFactory.NONE
+        return self.cellPositionFactory_pDropCellPositionHistory.NONE
 end
 
 
 function DropCellPositionHistory:getLayerInterface(cellPosition)
-        local index = self.positionList:indexOf(cellPosition)
+        local index = self.positionList_pDropCellPositionHistory:indexOf(cellPosition)
         if index >= 0 then
-            return self.layerList:get(index)
+            return self.layerList_pDropCellPositionHistory:get(index)
         else
             return AllBinaryLayer.NULL_ALLBINARY_LAYER
         end

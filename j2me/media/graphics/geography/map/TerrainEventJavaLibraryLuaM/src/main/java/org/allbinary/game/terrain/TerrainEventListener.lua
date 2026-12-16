@@ -31,6 +31,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -50,7 +59,7 @@ TerrainEventListener.java_implements = " TerrainEventListenerInterface "
 TerrainEventListener.java_interfaces = function() return {TerrainEventListenerInterface} end
 
 function TerrainEventListener:_init_fields()
-    self.list = BasicArrayListD.new()
+    self.list_pTerrainEventListener = BasicArrayListD.new()
 end
 
 function TerrainEventListener._jinit(self)
@@ -69,13 +78,13 @@ end
 
 
 function TerrainEventListener:onTerrainEvent(terrainEvent)
-        self.list:clear()
-        self.list:add(terrainEvent)
+        self.list_pTerrainEventListener:clear()
+        self.list_pTerrainEventListener:add(terrainEvent)
 end
 
 
 function TerrainEventListener:getList()
-        return self.list
+        return self.list_pTerrainEventListener
 end
 
 return TerrainEventListener

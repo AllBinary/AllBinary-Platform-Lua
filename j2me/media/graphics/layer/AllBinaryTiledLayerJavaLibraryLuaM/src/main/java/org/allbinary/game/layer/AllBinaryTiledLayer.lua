@@ -177,6 +177,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -197,13 +206,13 @@ AllBinaryTiledLayer.java_implements = " NamedInterface PaintableInterface "
 AllBinaryTiledLayer.java_interfaces = function() return {NamedInterface, PaintableInterface} end
 
 function AllBinaryTiledLayer:_init_fields()
-    if self.cellWidth == nil then self.cellWidth = 0 end
-    if self.cellHeight == nil then self.cellHeight = 0 end
-    if self.halfWidth == nil then self.halfWidth = 0 end
-    if self.halfHeight == nil then self.halfHeight = 0 end
-    if self.halfCellWidth == nil then self.halfCellWidth = 0 end
-    if self.halfCellHeight == nil then self.halfCellHeight = 0 end
-    if self.dataId == nil then self.dataId = nil end
+    if self.cellWidth_pAllBinaryTiledLayer == nil then self.cellWidth_pAllBinaryTiledLayer = 0 end
+    if self.cellHeight_pAllBinaryTiledLayer == nil then self.cellHeight_pAllBinaryTiledLayer = 0 end
+    if self.halfWidth_pAllBinaryTiledLayer == nil then self.halfWidth_pAllBinaryTiledLayer = 0 end
+    if self.halfHeight_pAllBinaryTiledLayer == nil then self.halfHeight_pAllBinaryTiledLayer = 0 end
+    if self.halfCellWidth_pAllBinaryTiledLayer == nil then self.halfCellWidth_pAllBinaryTiledLayer = 0 end
+    if self.halfCellHeight_pAllBinaryTiledLayer == nil then self.halfCellHeight_pAllBinaryTiledLayer = 0 end
+    if self.dataId_pAllBinaryTiledLayer == nil then self.dataId_pAllBinaryTiledLayer = nil end
 end
 
 
@@ -211,16 +220,16 @@ function AllBinaryTiledLayer._jinit(self, dataId, width, height, cellWidth, cell
     java_super_init(Layer, self, 0, 0)
     AllBinaryTiledLayer._init_fields(self)
         -- super(...) made self above
-        self.dataId = dataId
+        self.dataId_pAllBinaryTiledLayer = dataId
         self:setLayerWidth(width)
         self:setLayerHeight(height)
         java_super(Layer, "setPosition", 3)(self, 0, 0, 0)
-        self.cellWidth = cellWidth
-        self.cellHeight = cellHeight
-        self.halfWidth = (((self:getWidth()) // (1 << (1))))
-        self.halfHeight = (((self:getHeight()) // (1 << (1))))
-        self.halfCellWidth = (((cellWidth) // (1 << (1))))
-        self.halfCellHeight = (((cellHeight) // (1 << (1))))
+        self.cellWidth_pAllBinaryTiledLayer = cellWidth
+        self.cellHeight_pAllBinaryTiledLayer = cellHeight
+        self.halfWidth_pAllBinaryTiledLayer = (((self:getWidth()) // (1 << (1))))
+        self.halfHeight_pAllBinaryTiledLayer = (((self:getHeight()) // (1 << (1))))
+        self.halfCellWidth_pAllBinaryTiledLayer = (((cellWidth) // (1 << (1))))
+        self.halfCellHeight_pAllBinaryTiledLayer = (((cellHeight) // (1 << (1))))
     return self
 end
 
@@ -303,13 +312,13 @@ java_overload(AllBinaryTiledLayer, "getZ2", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getCellWidth()
-        return self.cellWidth
+        return self.cellWidth_pAllBinaryTiledLayer
 end
 java_overload(AllBinaryTiledLayer, "getCellWidth", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getCellHeight()
-        return self.cellHeight
+        return self.cellHeight_pAllBinaryTiledLayer
 end
 java_overload(AllBinaryTiledLayer, "getCellHeight", 0, nil, "")
 
@@ -338,31 +347,31 @@ java_overload(AllBinaryTiledLayer, "setCell", 3, function(java_a1, java_a2, java
 
 
 function AllBinaryTiledLayer:getHalfWidth()
-        return self.halfWidth
+        return self.halfWidth_pAllBinaryTiledLayer
 end
 java_overload(AllBinaryTiledLayer, "getHalfWidth", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getHalfHeight()
-        return self.halfHeight
+        return self.halfHeight_pAllBinaryTiledLayer
 end
 java_overload(AllBinaryTiledLayer, "getHalfHeight", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getDataId()
-        return self.dataId
+        return self.dataId_pAllBinaryTiledLayer
 end
 java_overload(AllBinaryTiledLayer, "getDataId", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getHalfCellWidth()
-        return self.halfCellWidth
+        return self.halfCellWidth_pAllBinaryTiledLayer
 end
 java_overload(AllBinaryTiledLayer, "getHalfCellWidth", 0, nil, "")
 
 
 function AllBinaryTiledLayer:getHalfCellHeight()
-        return self.halfCellHeight
+        return self.halfCellHeight_pAllBinaryTiledLayer
 end
 java_overload(AllBinaryTiledLayer, "getHalfCellHeight", 0, nil, "")
 

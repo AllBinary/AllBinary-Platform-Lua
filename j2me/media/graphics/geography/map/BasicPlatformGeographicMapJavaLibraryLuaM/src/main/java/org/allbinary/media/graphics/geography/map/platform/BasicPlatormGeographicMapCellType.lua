@@ -56,6 +56,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -73,7 +82,7 @@ BasicPlatormGeographicMapCellType.className = "BasicPlatormGeographicMapCellType
 BasicPlatormGeographicMapCellType.javaClassName = "org.allbinary.media.graphics.geography.map.platform.BasicPlatormGeographicMapCellType"
 
 function BasicPlatormGeographicMapCellType:_init_fields()
-    if self.types == nil then self.types = nil end
+    if self.types_pBasicPlatormGeographicMapCellType == nil then self.types_pBasicPlatormGeographicMapCellType = nil end
 end
 
 
@@ -97,7 +106,7 @@ function BasicPlatormGeographicMapCellType._jinit(self, types)
             GeographicMapCellType.new(type, 0)
             typeArray[index + 1] = type
         end
-        self.types = typeArray
+        self.types_pBasicPlatormGeographicMapCellType = typeArray
     return self
 end
 
@@ -114,9 +123,9 @@ end
 
 
 function BasicPlatormGeographicMapCellType:hasType(type)
-        local size = (self.types.n or #self.types)
+        local size = (self.types_pBasicPlatormGeographicMapCellType.n or #self.types_pBasicPlatormGeographicMapCellType)
         for index = 0, size - 1 do
-            if rawequal(self.types[index + 1], type) then
+            if rawequal(self.types_pBasicPlatormGeographicMapCellType[index + 1], type) then
                 return true
             end
         end

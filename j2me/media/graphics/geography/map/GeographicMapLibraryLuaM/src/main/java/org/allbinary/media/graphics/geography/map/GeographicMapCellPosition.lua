@@ -146,6 +146,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -164,8 +173,8 @@ GeographicMapCellPosition.javaClassName = "org.allbinary.media.graphics.geograph
 setmetatable(GeographicMapCellPosition, {__index = CellPosition})
 
 function GeographicMapCellPosition:_init_fields()
-    if self.point == nil then self.point = nil end
-    if self.midPoint == nil then self.midPoint = nil end
+    if self.point_pGeographicMapCellPosition == nil then self.point_pGeographicMapCellPosition = nil end
+    if self.midPoint_pGeographicMapCellPosition == nil then self.midPoint_pGeographicMapCellPosition = nil end
 end
 
 
@@ -176,8 +185,8 @@ function GeographicMapCellPosition._jinit(self, column, row, columns, rows, widt
         local x = self:getColumn() * width
         local y = self:getRow() * height
         local pointFactory = PointFactory.getInstance()
-        self.point = pointFactory:createXY(x, y)
-        self.midPoint = pointFactory:createXY(x + (((width) // (1 << (1)))), y + (((height) // (1 << (1)))))
+        self.point_pGeographicMapCellPosition = pointFactory:createXY(x, y)
+        self.midPoint_pGeographicMapCellPosition = pointFactory:createXY(x + (((width) // (1 << (1)))), y + (((height) // (1 << (1)))))
     return self
 end
 
@@ -189,19 +198,19 @@ end
 
 
 function GeographicMapCellPosition:getPoint()
-        return self.point
+        return self.point_pGeographicMapCellPosition
 end
 java_overload(GeographicMapCellPosition, "getPoint", 0, nil, "")
 
 
 function GeographicMapCellPosition:getMidPoint()
-        return self.midPoint
+        return self.midPoint_pGeographicMapCellPosition
 end
 java_overload(GeographicMapCellPosition, "getMidPoint", 0, nil, "")
 
 
 function GeographicMapCellPosition:setMidPoint(midPoint)
-        self.midPoint = midPoint
+        self.midPoint_pGeographicMapCellPosition = midPoint
 end
 java_overload(GeographicMapCellPosition, "setMidPoint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GPoint")) end, "ClassOrInterfaceType:GPoint")
 

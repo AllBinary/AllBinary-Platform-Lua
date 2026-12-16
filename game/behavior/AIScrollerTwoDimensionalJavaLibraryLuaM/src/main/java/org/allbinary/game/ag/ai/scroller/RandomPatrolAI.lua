@@ -177,6 +177,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -195,7 +204,7 @@ RandomPatrolAI.javaClassName = "org.allbinary.game.ag.ai.scroller.RandomPatrolAI
 setmetatable(RandomPatrolAI, {__index = BasePatrolAI})
 
 function RandomPatrolAI:_init_fields()
-    self.changedDirection = true
+    self.changedDirection_pRandomPatrolAI = true
 end
 
 
@@ -224,10 +233,10 @@ java_overload(RandomPatrolAI, "updateRandomDistance", 0, nil, "")
 function RandomPatrolAI:processAI(allBinaryLayerManager)
         java_super(BasePatrolAI, "update", 0)(self)
         java_super(BasePatrolAI, "processKeyAI", 1)(self, self.keyDirection)
-        if self.changedDirection then
+        if self.changedDirection_pRandomPatrolAI then
             java_super(BasePatrolAI, "processKeyAI", 1)(self, Canvas.KEY_NUM1)
             self:updateRandomDistance()
-            self.changedDirection = false
+            self.changedDirection_pRandomPatrolAI = false
         end
 end
 java_overload(RandomPatrolAI, "processAI", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")
@@ -235,7 +244,7 @@ java_overload(RandomPatrolAI, "processAI", 1, function(java_a1) return true and 
 
 function RandomPatrolAI:nextDirection()
         java_super(BasePatrolAI, "nextDirection", 0)(self)
-        self.changedDirection = true
+        self.changedDirection_pRandomPatrolAI = true
 end
 java_overload(RandomPatrolAI, "nextDirection", 0, nil, "")
 

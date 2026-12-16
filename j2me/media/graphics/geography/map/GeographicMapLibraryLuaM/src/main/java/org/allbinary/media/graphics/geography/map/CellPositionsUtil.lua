@@ -42,6 +42,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -59,8 +68,8 @@ CellPositionsUtil.className = "CellPositionsUtil"
 CellPositionsUtil.javaClassName = "org.allbinary.media.graphics.geography.map.CellPositionsUtil"
 
 function CellPositionsUtil:_init_fields()
-    self.reusableSingleThreadedSurroundingList = BasicArrayListS.new(8)
-    self.surroundArray = {{jt = "I", -1, -1}, {jt = "I", 0, -1}, {jt = "I", 1, -1}, {jt = "I", -1, 1}, {jt = "I", 0, 1}, {jt = "I", 1, 1}, {jt = "I", 1, 0}, {jt = "I", -1, 0}}
+    self.reusableSingleThreadedSurroundingList_pCellPositionsUtil = BasicArrayListS.new(8)
+    self.surroundArray_pCellPositionsUtil = {{jt = "I", -1, -1}, {jt = "I", 0, -1}, {jt = "I", 1, -1}, {jt = "I", -1, 1}, {jt = "I", 0, 1}, {jt = "I", 1, 1}, {jt = "I", 1, 0}, {jt = "I", -1, 0}}
 end
 
 function CellPositionsUtil._jinit(self)
@@ -102,7 +111,7 @@ function CellPositionsUtil:getAllSurrounding(geographicMapInterface, occupyList,
         reusableList:clear()
         for index = occupyList:size() - 1, 0, -1 do
             local layerGeographicMapCellPosition = occupyList:get(index)
-            local surroundingGeographicMapCellPositionList = self:getAllSurroundingAt(geographicMapInterface, layerGeographicMapCellPosition, self.reusableSingleThreadedSurroundingList)
+            local surroundingGeographicMapCellPositionList = self:getAllSurroundingAt(geographicMapInterface, layerGeographicMapCellPosition, self.reusableSingleThreadedSurroundingList_pCellPositionsUtil)
             for index2 = surroundingGeographicMapCellPositionList:size() - 1, 0, -1 do
                 local geographicMapCellPosition = surroundingGeographicMapCellPositionList:get(index2)
                 if not (reusableList:contains(geographicMapCellPosition)) and not (occupyList:contains(geographicMapCellPosition)) then
@@ -122,8 +131,8 @@ function CellPositionsUtil:getAllSurroundingAt(geographicMapInterface, layerGeog
         local row = 0
         local column = 0
         for index = 0, 8 - 1 do
-            column = layerGeographicMapCellPosition:getColumn() + self.surroundArray[index + 1][1]
-            row = layerGeographicMapCellPosition:getRow() + self.surroundArray[index + 1][2]
+            column = layerGeographicMapCellPosition:getColumn() + self.surroundArray_pCellPositionsUtil[index + 1][1]
+            row = layerGeographicMapCellPosition:getRow() + self.surroundArray_pCellPositionsUtil[index + 1][2]
             if tiledLayer:isOnTileLayer(column, row) then
                 local geographicMapCellPosition = geographicMapCellPositionFactory:getAt(column, row)
                 reusableSurroundingList:add(geographicMapCellPosition)

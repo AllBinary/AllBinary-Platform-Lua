@@ -155,6 +155,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -173,7 +182,7 @@ FlockingAI.javaClassName = "org.allbinary.game.ag.ai.scroller.FlockingAI"
 setmetatable(FlockingAI, {__index = BasicAI})
 
 function FlockingAI:_init_fields()
-    if self.allowedDistance == nil then self.allowedDistance = 0 end
+    if self.allowedDistance_pFlockingAI == nil then self.allowedDistance_pFlockingAI = 0 end
 end
 
 
@@ -182,7 +191,7 @@ function FlockingAI._jinit(self, hashtable, ownerLayerInterface, gameInput)
     FlockingAI._init_fields(self)
         -- super(...) made self above
         local allowedDistance = hashtable:get(BasePatrolAI.MAX_DISTANCE)
-        self.allowedDistance = require("allbinary_java").number_value(allowedDistance, "intValue")
+        self.allowedDistance_pFlockingAI = require("allbinary_java").number_value(allowedDistance, "intValue")
     return self
 end
 
@@ -209,13 +218,13 @@ function FlockingAI:processAI(allBinaryLayerManager)
                 if distance > maxDistance then
                     maxDistance = distance
                     farAllbinaryLayer = allBinaryLayer
-                    if distance > self.allowedDistance then
+                    if distance > self.allowedDistance_pFlockingAI then
                         break
                     end
                 end
             end
         end
-        if maxDistance > self.allowedDistance then
+        if maxDistance > self.allowedDistance_pFlockingAI then
             if not rawequal(farAllbinaryLayer, AllBinaryLayer.NULL_ALLBINARY_LAYER) then
                 ownerLayerInterface = self:getOwnerLayerInterface()
                 if farAllbinaryLayer:getXP() < ownerLayerInterface:getXP() then

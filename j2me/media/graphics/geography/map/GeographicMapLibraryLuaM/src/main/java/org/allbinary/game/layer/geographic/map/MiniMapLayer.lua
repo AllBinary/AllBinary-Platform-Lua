@@ -166,6 +166,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -187,11 +196,11 @@ MiniMapLayer.java_interfaces = function() return {GeographicMapCellPositionEvent
 
 function MiniMapLayer:_init_fields()
     if self.allBinaryTiledLayer == nil then self.allBinaryTiledLayer = nil end
-    if self.geographicMapCellPositionFactory == nil then self.geographicMapCellPositionFactory = nil end
-    if self.list == nil then self.list = nil end
-    if self.basicColorList == nil then self.basicColorList = nil end
-    if self.positionList == nil then self.positionList = nil end
-    if self.animationInterface == nil then self.animationInterface = nil end
+    if self.geographicMapCellPositionFactory_pMiniMapLayer == nil then self.geographicMapCellPositionFactory_pMiniMapLayer = nil end
+    if self.list_pMiniMapLayer == nil then self.list_pMiniMapLayer = nil end
+    if self.basicColorList_pMiniMapLayer == nil then self.basicColorList_pMiniMapLayer = nil end
+    if self.positionList_pMiniMapLayer == nil then self.positionList_pMiniMapLayer = nil end
+    if self.animationInterface_pMiniMapLayer == nil then self.animationInterface_pMiniMapLayer = nil end
 end
 
 
@@ -200,11 +209,11 @@ function MiniMapLayer._jinit(self, geographicMapInterface, viewPosition)
     MiniMapLayer._init_fields(self)
         -- super(...) made self above
         self.allBinaryTiledLayer = geographicMapInterface:getAllBinaryTiledLayer()
-        self.geographicMapCellPositionFactory = geographicMapInterface:getGeographicMapCellPositionFactory()
-        self.animationInterface = CircleFilledAnimation.new(self.allBinaryTiledLayer:getCellWidth(), self.allBinaryTiledLayer:getCellHeight(), BasicColorFactory.getInstance().WHITE)
-        self.list = BasicArrayListD.new()
-        self.basicColorList = BasicArrayListD.new()
-        self.positionList = BasicArrayListD.new()
+        self.geographicMapCellPositionFactory_pMiniMapLayer = geographicMapInterface:getGeographicMapCellPositionFactory()
+        self.animationInterface_pMiniMapLayer = CircleFilledAnimation.new(self.allBinaryTiledLayer:getCellWidth(), self.allBinaryTiledLayer:getCellHeight(), BasicColorFactory.getInstance().WHITE)
+        self.list_pMiniMapLayer = BasicArrayListD.new()
+        self.basicColorList_pMiniMapLayer = BasicArrayListD.new()
+        self.positionList_pMiniMapLayer = BasicArrayListD.new()
         GeographicMapCellPositionEventHandler.getInstance():addListener(self)
         self:init()
     return self
@@ -233,11 +242,11 @@ java_overload(MiniMapLayer, "onEvent", 1, function(java_a1) return true and (jav
 -- throws Exception
 function MiniMapLayer:onRemoveGeographicMapCellPositionEvent(geographicMapCellPositionEvent)
         local colorCompositeInterface = geographicMapCellPositionEvent:getSource()
-        local index = self.list:indexOf(colorCompositeInterface)
+        local index = self.list_pMiniMapLayer:indexOf(colorCompositeInterface)
         if index >= 0 then
-            self.list:removeAt(index)
-            self.basicColorList:removeAt(index)
-            self.positionList:removeAt(index)
+            self.list_pMiniMapLayer:removeAt(index)
+            self.basicColorList_pMiniMapLayer:removeAt(index)
+            self.positionList_pMiniMapLayer:removeAt(index)
         end
 end
 java_overload(MiniMapLayer, "onRemoveGeographicMapCellPositionEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPositionEvent")) end, "ClassOrInterfaceType:GeographicMapCellPositionEvent")
@@ -247,33 +256,33 @@ java_overload(MiniMapLayer, "onRemoveGeographicMapCellPositionEvent", 1, functio
 function MiniMapLayer:onGeographicMapCellPositionEvent(geographicMapCellPositionEvent)
         local colorCompositeInterface = geographicMapCellPositionEvent:getSource()
         local layerIndex = -1
-        local size = self.list:size()
+        local size = self.list_pMiniMapLayer:size()
         local nextColorCompositeInterface = nil
         for index = 0, size - 1 do
-            nextColorCompositeInterface = self.list:get(index)
+            nextColorCompositeInterface = self.list_pMiniMapLayer:get(index)
             if rawequal(nextColorCompositeInterface, colorCompositeInterface) then
                 layerIndex = index
                 break
             end
         end
-        local geographicMapCellPosition = self.geographicMapCellPositionFactory:getInstance(geographicMapCellPositionEvent:getGeographicMapCellPosition())
+        local geographicMapCellPosition = self.geographicMapCellPositionFactory_pMiniMapLayer:getInstance(geographicMapCellPositionEvent:getGeographicMapCellPosition())
         local point = geographicMapCellPosition:getPoint()
         if rawequal(layerIndex, -1) then
-            self.list:add(colorCompositeInterface)
+            self.list_pMiniMapLayer:add(colorCompositeInterface)
             local basicColor = colorCompositeInterface:getBasicColorP()
-            self.basicColorList:add(basicColor)
-            self.positionList:add(point)
-            layerIndex = self.basicColorList:size() - 1
+            self.basicColorList_pMiniMapLayer:add(basicColor)
+            self.positionList_pMiniMapLayer:add(point)
+            layerIndex = self.basicColorList_pMiniMapLayer:size() - 1
         else
-            self.positionList:set(layerIndex, point)
+            self.positionList_pMiniMapLayer:set(layerIndex, point)
         end
 end
 java_overload(MiniMapLayer, "onGeographicMapCellPositionEvent", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPositionEvent")) end, "ClassOrInterfaceType:GeographicMapCellPositionEvent")
 
 
 function MiniMapLayer:paintDots(graphics)
-        local localPositionList = self.positionList
-        local localBasicColorList = self.basicColorList
+        local localPositionList = self.positionList_pMiniMapLayer
+        local localBasicColorList = self.basicColorList_pMiniMapLayer
         local length = localPositionList:size()
         local point = nil
         local basicColor = nil
@@ -283,8 +292,8 @@ function MiniMapLayer:paintDots(graphics)
             point = localPositionList:get(index)
             basicColor = localBasicColorList:get(index)
             graphics:setColor(require("allbinary_java").number_value(basicColor, "intValue"))
-            self.animationInterface:setBasicColorP(basicColor)
-            self.animationInterface:paintXY(graphics, point:getX() + self.x, point:getY() + self.y)
+            self.animationInterface_pMiniMapLayer:setBasicColorP(basicColor)
+            self.animationInterface_pMiniMapLayer:paintXY(graphics, point:getX() + self.x, point:getY() + self.y)
             end
         end
 end

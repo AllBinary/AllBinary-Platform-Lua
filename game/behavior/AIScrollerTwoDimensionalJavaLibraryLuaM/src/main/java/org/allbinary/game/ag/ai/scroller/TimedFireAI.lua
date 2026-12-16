@@ -179,6 +179,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -198,7 +207,7 @@ setmetatable(TimedFireAI, {__index = BasicAI})
 
 function TimedFireAI:_init_fields()
     self.maxFireDelayTimeHelper = TimeDelayHelper.new(0)
-    if self.delay == nil then self.delay = 0 end
+    if self.delay_pTimedFireAI == nil then self.delay_pTimedFireAI = 0 end
 end
 
 
@@ -206,7 +215,7 @@ function TimedFireAI._jinit(self, delay, ownerLayerInterface, gameInput)
     java_super_init(BasicAI, self, ownerLayerInterface, gameInput)
     TimedFireAI._init_fields(self)
         -- super(...) made self above
-        self.delay = delay
+        self.delay_pTimedFireAI = delay
     return self
 end
 
@@ -222,7 +231,7 @@ function TimedFireAI:processAI(allBinaryLayerManager)
         local timeFiredInterface = self:getOwnerLayerInterface()
         if self.maxFireDelayTimeHelper:isTime(GameTickTimeDelayHelperFactory.getInstance().startTime) and timeFiredInterface:getLastFireTime() + self.maxFireDelayTimeHelper.delay < self.maxFireDelayTimeHelper:getStartTime() then
             java_super(BasicAI, "processKeyAI", 1)(self, Canvas.KEY_NUM1)
-            self.maxFireDelayTimeHelper.delay = self.delay
+            self.maxFireDelayTimeHelper.delay = self.delay_pTimedFireAI
         end
 end
 java_overload(TimedFireAI, "processAI", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "AllBinaryLayerManager")) end, "ClassOrInterfaceType:AllBinaryLayerManager")

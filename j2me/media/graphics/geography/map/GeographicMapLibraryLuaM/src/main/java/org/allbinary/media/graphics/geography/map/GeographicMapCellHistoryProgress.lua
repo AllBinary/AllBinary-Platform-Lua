@@ -162,6 +162,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -180,15 +189,15 @@ GeographicMapCellHistoryProgress.javaClassName = "org.allbinary.media.graphics.g
 setmetatable(GeographicMapCellHistoryProgress, {__index = GeographicMapCellHistoryProgressBase})
 
 function GeographicMapCellHistoryProgress:_init_fields()
-    self.totalVisitedArray = NullUtil.getInstance().NULL_INT_ARRAY
-    self.geographicMapCellHistoryArray = GeographicMapCellHistory.NULL_GEOGRPAHIC_MAP_HISTORY_ARRAY
+    self.totalVisitedArray_pGeographicMapCellHistoryProgress = NullUtil.getInstance().NULL_INT_ARRAY
+    self.geographicMapCellHistoryArray_pGeographicMapCellHistoryProgress = GeographicMapCellHistory.NULL_GEOGRPAHIC_MAP_HISTORY_ARRAY
 end
 
 
 function GeographicMapCellHistoryProgress._jinit(self, geographicMapCellHistoryArray)
     java_super_init(GeographicMapCellHistoryProgressBase, self)
     GeographicMapCellHistoryProgress._init_fields(self)
-        self.geographicMapCellHistoryArray = geographicMapCellHistoryArray
+        self.geographicMapCellHistoryArray_pGeographicMapCellHistoryProgress = geographicMapCellHistoryArray
         self:init()
     return self
 end
@@ -201,22 +210,22 @@ end
 
 
 function GeographicMapCellHistoryProgress:init()
-        self.totalVisitedArray = java_typed_array("I", java_new_array(0, (self.geographicMapCellHistoryArray.n or #self.geographicMapCellHistoryArray)))
+        self.totalVisitedArray_pGeographicMapCellHistoryProgress = java_typed_array("I", java_new_array(0, (self.geographicMapCellHistoryArray_pGeographicMapCellHistoryProgress.n or #self.geographicMapCellHistoryArray_pGeographicMapCellHistoryProgress)))
 end
 java_overload(GeographicMapCellHistoryProgress, "init", 0, nil, "")
 
 
 function GeographicMapCellHistoryProgress:isAnyProgress()
         local isProgressing = false
-        local size = (self.geographicMapCellHistoryArray.n or #self.geographicMapCellHistoryArray)
+        local size = (self.geographicMapCellHistoryArray_pGeographicMapCellHistoryProgress.n or #self.geographicMapCellHistoryArray_pGeographicMapCellHistoryProgress)
         local currentTotalVisited = 0
         local totalVisited = 0
         for index = 0, size - 1 do
-            totalVisited = self.geographicMapCellHistoryArray[index + 1]:getTotalVisited()
-            currentTotalVisited = self.totalVisitedArray[index + 1]
+            totalVisited = self.geographicMapCellHistoryArray_pGeographicMapCellHistoryProgress[index + 1]:getTotalVisited()
+            currentTotalVisited = self.totalVisitedArray_pGeographicMapCellHistoryProgress[index + 1]
             if currentTotalVisited < totalVisited then
                 isProgressing = true
-                self.totalVisitedArray[index + 1] = totalVisited
+                self.totalVisitedArray_pGeographicMapCellHistoryProgress[index + 1] = totalVisited
             end
         end
         return isProgressing

@@ -43,6 +43,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -60,10 +69,10 @@ GeographicMapCellPositionTracking.className = "GeographicMapCellPositionTracking
 GeographicMapCellPositionTracking.javaClassName = "org.allbinary.media.graphics.geography.map.GeographicMapCellPositionTracking"
 
 function GeographicMapCellPositionTracking:_init_fields()
-    self.currentGeographicMapCellPosition = SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
-    self.previousGeographicMapCellPosition = SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
-    self.newGeographicMapCellPosition = SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
-    self.currentCellType = GeographicMapCellType.NULL_GEOGRAPHIC_MAP_CELL_TYPE
+    self.currentGeographicMapCellPosition_pGeographicMapCellPositionTracking = SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
+    self.previousGeographicMapCellPosition_pGeographicMapCellPositionTracking = SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
+    self.newGeographicMapCellPosition_pGeographicMapCellPositionTracking = SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
+    self.currentCellType_pGeographicMapCellPositionTracking = GeographicMapCellType.NULL_GEOGRAPHIC_MAP_CELL_TYPE
 end
 
 
@@ -81,11 +90,11 @@ end
 
 -- throws Exception
 function GeographicMapCellPositionTracking:getCurrentOverCellType(geographicMap)
-        local geographicMapCellPosition = self.currentGeographicMapCellPosition
-        if not rawequal(geographicMapCellPosition, self.previousGeographicMapCellPosition) then
-            self.currentCellType = geographicMap:getCellTypeAt(geographicMapCellPosition)
+        local geographicMapCellPosition = self.currentGeographicMapCellPosition_pGeographicMapCellPositionTracking
+        if not rawequal(geographicMapCellPosition, self.previousGeographicMapCellPosition_pGeographicMapCellPositionTracking) then
+            self.currentCellType_pGeographicMapCellPositionTracking = geographicMap:getCellTypeAt(geographicMapCellPosition)
         end
-        return self.currentCellType
+        return self.currentCellType_pGeographicMapCellPositionTracking
 end
 
 
@@ -94,9 +103,9 @@ function GeographicMapCellPositionTracking:updateStart(gameCanvasInterface, laye
         if not rawequal(gameCanvasInterface, SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION) then
             local geographicMapCompositeInterface = gameCanvasInterface:getLayerManager()
             local geographicMapInterface = geographicMapCompositeInterface:getGeographicMapInterface()[1]
-            self.newGeographicMapCellPosition = geographicMapInterface:getCellPositionAtXY(layer:getXP() + layer:getHalfWidth(), layer:getYP() + layer:getHalfHeight())
-            if not rawequal(self.newGeographicMapCellPosition, self.currentGeographicMapCellPosition) then
-                self.currentGeographicMapCellPosition = self.newGeographicMapCellPosition
+            self.newGeographicMapCellPosition_pGeographicMapCellPositionTracking = geographicMapInterface:getCellPositionAtXY(layer:getXP() + layer:getHalfWidth(), layer:getYP() + layer:getHalfHeight())
+            if not rawequal(self.newGeographicMapCellPosition_pGeographicMapCellPositionTracking, self.currentGeographicMapCellPosition_pGeographicMapCellPositionTracking) then
+                self.currentGeographicMapCellPosition_pGeographicMapCellPositionTracking = self.newGeographicMapCellPosition_pGeographicMapCellPositionTracking
                 return true
             end
         end
@@ -105,8 +114,8 @@ end
 
 
 function GeographicMapCellPositionTracking:updateEnd()
-        if not rawequal(self.currentGeographicMapCellPosition, self.previousGeographicMapCellPosition) then
-            self.previousGeographicMapCellPosition = self.currentGeographicMapCellPosition
+        if not rawequal(self.currentGeographicMapCellPosition_pGeographicMapCellPositionTracking, self.previousGeographicMapCellPosition_pGeographicMapCellPositionTracking) then
+            self.previousGeographicMapCellPosition_pGeographicMapCellPositionTracking = self.currentGeographicMapCellPosition_pGeographicMapCellPositionTracking
             return true
         end
         return false
@@ -114,12 +123,12 @@ end
 
 
 function GeographicMapCellPositionTracking:getPreviousGeographicMapCellPosition()
-        return self.previousGeographicMapCellPosition
+        return self.previousGeographicMapCellPosition_pGeographicMapCellPositionTracking
 end
 
 
 function GeographicMapCellPositionTracking:getCurrentGeographicMapCellPosition()
-        return self.currentGeographicMapCellPosition
+        return self.currentGeographicMapCellPosition_pGeographicMapCellPositionTracking
 end
 
 return GeographicMapCellPositionTracking

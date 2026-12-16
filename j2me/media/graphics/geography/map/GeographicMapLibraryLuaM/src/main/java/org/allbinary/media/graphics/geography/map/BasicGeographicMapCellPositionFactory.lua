@@ -60,6 +60,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -81,9 +90,9 @@ function BasicGeographicMapCellPositionFactory:_init_fields()
     if self.geographicMapCellPositionArray == nil then self.geographicMapCellPositionArray = nil end
     if self.geographicMapInterface == nil then self.geographicMapInterface = nil end
     if self.geographicMapCellPositionFactoryInterface == nil then self.geographicMapCellPositionFactoryInterface = nil end
-    if self.columns == nil then self.columns = 0 end
-    if self.rows == nil then self.rows = 0 end
-    if self.tiledLayer == nil then self.tiledLayer = nil end
+    if self.columns_pBasicGeographicMapCellPositionFactory == nil then self.columns_pBasicGeographicMapCellPositionFactory = 0 end
+    if self.rows_pBasicGeographicMapCellPositionFactory == nil then self.rows_pBasicGeographicMapCellPositionFactory = 0 end
+    if self.tiledLayer_pBasicGeographicMapCellPositionFactory == nil then self.tiledLayer_pBasicGeographicMapCellPositionFactory = nil end
 end
 
 
@@ -91,10 +100,10 @@ function BasicGeographicMapCellPositionFactory._jinit(self, geographicMapInterfa
     BasicGeographicMapCellPositionFactory._init_fields(self)
         self.geographicMapInterface = geographicMapInterface
         self.geographicMapCellPositionFactoryInterface = self.geographicMapInterface:getGeographicMapCellPositionFactoryInterface()
-        self.tiledLayer = self.geographicMapInterface:getAllBinaryTiledLayer()
-        self.columns = self.tiledLayer:getColumns()
-        self.rows = self.tiledLayer:getRows()
-        self.geographicMapCellPositionArray = java_new_array(nil, self.rows, self.columns)
+        self.tiledLayer_pBasicGeographicMapCellPositionFactory = self.geographicMapInterface:getAllBinaryTiledLayer()
+        self.columns_pBasicGeographicMapCellPositionFactory = self.tiledLayer_pBasicGeographicMapCellPositionFactory:getColumns()
+        self.rows_pBasicGeographicMapCellPositionFactory = self.tiledLayer_pBasicGeographicMapCellPositionFactory:getRows()
+        self.geographicMapCellPositionArray = java_new_array(nil, self.rows_pBasicGeographicMapCellPositionFactory, self.columns_pBasicGeographicMapCellPositionFactory)
         self:init()
     return self
 end
@@ -108,7 +117,7 @@ end
 
 -- throws Exception
 function BasicGeographicMapCellPositionFactory:init()
-        local tiledLayer = self.tiledLayer
+        local tiledLayer = self.tiledLayer_pBasicGeographicMapCellPositionFactory
         local columns = self:getColumns()
         local rows = self:getRows()
         local width = tiledLayer:getCellWidth()
@@ -123,7 +132,7 @@ end
 
 -- throws Exception
 function BasicGeographicMapCellPositionFactory:visit(geographicMapCelPositionFactoryInitVisitorInterface)
-        local tiledLayer = self.tiledLayer
+        local tiledLayer = self.tiledLayer_pBasicGeographicMapCellPositionFactory
         local columns = self:getColumns()
         local rows = self:getRows()
         local try_ok, try_error, try_value = pcall(function()
@@ -161,7 +170,7 @@ end
 function BasicGeographicMapCellPositionFactory:createInstance(i_column, i_row, width, height)
         local cellPositionCanBeNull = self.geographicMapCellPositionArray[i_row + 1][i_column + 1]
         if rawequal(cellPositionCanBeNull, nil) then
-            cellPositionCanBeNull = self.geographicMapCellPositionFactoryInterface:getInstance(self.geographicMapInterface, i_column, i_row, self.columns, self.rows, width, height)
+            cellPositionCanBeNull = self.geographicMapCellPositionFactoryInterface:getInstance(self.geographicMapInterface, i_column, i_row, self.columns_pBasicGeographicMapCellPositionFactory, self.rows_pBasicGeographicMapCellPositionFactory, width, height)
             self.geographicMapCellPositionArray[i_row + 1][i_column + 1] = cellPositionCanBeNull
         end
         return cellPositionCanBeNull
@@ -169,12 +178,12 @@ end
 
 
 function BasicGeographicMapCellPositionFactory:getColumns()
-        return self.columns
+        return self.columns_pBasicGeographicMapCellPositionFactory
 end
 
 
 function BasicGeographicMapCellPositionFactory:getRows()
-        return self.rows
+        return self.rows_pBasicGeographicMapCellPositionFactory
 end
 
 return BasicGeographicMapCellPositionFactory

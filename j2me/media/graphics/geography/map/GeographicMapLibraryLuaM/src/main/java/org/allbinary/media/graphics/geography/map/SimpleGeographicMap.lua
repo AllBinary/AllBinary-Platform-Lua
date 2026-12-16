@@ -43,6 +43,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -61,22 +70,22 @@ SimpleGeographicMap.javaClassName = "org.allbinary.media.graphics.geography.map.
 
 function SimpleGeographicMap:_init_fields()
     self.commonStrings = CommonStrings.getInstance()
-    if self.id == nil then self.id = nil end
-    if self.name_f == nil then self.name_f = nil end
+    if self.id_pSimpleGeographicMap == nil then self.id_pSimpleGeographicMap = nil end
+    if self.name_f_pSimpleGeographicMap == nil then self.name_f_pSimpleGeographicMap = nil end
     if self.cellTypeIdToGeographicMapCellType == nil then self.cellTypeIdToGeographicMapCellType = nil end
-    if self.tiledLayer == nil then self.tiledLayer = nil end
-    self.foregroundBasicColor = BasicColorFactory.getInstance().NULL_COLOR
-    self.backgroundBasicColor = BasicColorFactory.getInstance().NULL_COLOR
-    self.geographicMapCellTypeFactory = GeographicMapCellTypeFactory.getInstance()
+    if self.tiledLayer_pSimpleGeographicMap == nil then self.tiledLayer_pSimpleGeographicMap = nil end
+    self.foregroundBasicColor_pSimpleGeographicMap = BasicColorFactory.getInstance().NULL_COLOR
+    self.backgroundBasicColor_pSimpleGeographicMap = BasicColorFactory.getInstance().NULL_COLOR
+    self.geographicMapCellTypeFactory_pSimpleGeographicMap = GeographicMapCellTypeFactory.getInstance()
 end
 
 
 function SimpleGeographicMap._jinit(self, id, name, cellTypeIdToGeographicMapCellType, tiledLayer, foregroundBasicColor, backgroundBasicColor)
     SimpleGeographicMap._init_fields(self)
-        self.id = id
-        self.name_f = name
+        self.id_pSimpleGeographicMap = id
+        self.name_f_pSimpleGeographicMap = name
         self.cellTypeIdToGeographicMapCellType = cellTypeIdToGeographicMapCellType
-        self.tiledLayer = tiledLayer
+        self.tiledLayer_pSimpleGeographicMap = tiledLayer
         self:setBackgroundBasicColor(backgroundBasicColor)
         self:setForegroundBasicColor(foregroundBasicColor)
     return self
@@ -90,12 +99,12 @@ end
 
 
 function SimpleGeographicMap:getId()
-        return self.id
+        return self.id_pSimpleGeographicMap
 end
 
 
 function SimpleGeographicMap:getName()
-        return self.name_f
+        return self.name_f_pSimpleGeographicMap
 end
 
 
@@ -104,7 +113,7 @@ end
 
 
 function SimpleGeographicMap:getAllBinaryTiledLayer()
-        return self.tiledLayer
+        return self.tiledLayer_pSimpleGeographicMap
 end
 
 
@@ -112,11 +121,11 @@ end
 function SimpleGeographicMap:getCellTypeAt(cellPosition)
         local i_column = cellPosition:getColumn()
         local i_row = cellPosition:getRow()
-        local cellTypeId = self.tiledLayer:getCell(i_column, i_row)
+        local cellTypeId = self.tiledLayer_pSimpleGeographicMap:getCell(i_column, i_row)
         if cellTypeId < 0 then
-            cellTypeId = self.tiledLayer:getAnimatedTile(cellTypeId)
+            cellTypeId = self.tiledLayer_pSimpleGeographicMap:getAnimatedTile(cellTypeId)
         end
-        return self.geographicMapCellTypeFactory:get(self.cellTypeIdToGeographicMapCellType[cellTypeId + 1])
+        return self.geographicMapCellTypeFactory_pSimpleGeographicMap:get(self.cellTypeIdToGeographicMapCellType[cellTypeId + 1])
 end
 
 
@@ -126,22 +135,22 @@ end
 
 
 function SimpleGeographicMap:getForegroundBasicColor()
-        return self.foregroundBasicColor
+        return self.foregroundBasicColor_pSimpleGeographicMap
 end
 
 
 function SimpleGeographicMap:setForegroundBasicColor(foregroundBasicColor)
-        self.foregroundBasicColor = foregroundBasicColor
+        self.foregroundBasicColor_pSimpleGeographicMap = foregroundBasicColor
 end
 
 
 function SimpleGeographicMap:getBackgroundBasicColor()
-        return self.backgroundBasicColor
+        return self.backgroundBasicColor_pSimpleGeographicMap
 end
 
 
 function SimpleGeographicMap:setBackgroundBasicColor(backgroundBasicColor)
-        self.backgroundBasicColor = backgroundBasicColor
+        self.backgroundBasicColor_pSimpleGeographicMap = backgroundBasicColor
 end
 
 return SimpleGeographicMap

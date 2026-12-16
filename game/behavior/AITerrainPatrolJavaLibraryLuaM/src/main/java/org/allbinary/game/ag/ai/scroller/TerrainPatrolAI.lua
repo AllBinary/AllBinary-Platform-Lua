@@ -182,6 +182,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -200,9 +209,9 @@ TerrainPatrolAI.javaClassName = "org.allbinary.game.ag.ai.scroller.TerrainPatrol
 setmetatable(TerrainPatrolAI, {__index = PacePatrolAI})
 
 function TerrainPatrolAI:_init_fields()
-    self.terrainEventListener = TerrainEventListener.new()
-    self.DOWN = AngleFactory.getInstance().DOWN
-    self.CLIFF = BasicTerrainInfo.new(self.DOWN)
+    self.terrainEventListener_pTerrainPatrolAI = TerrainEventListener.new()
+    self.DOWN_pTerrainPatrolAI = AngleFactory.getInstance().DOWN
+    self.CLIFF_pTerrainPatrolAI = BasicTerrainInfo.new(self.DOWN_pTerrainPatrolAI)
 end
 
 
@@ -210,8 +219,8 @@ function TerrainPatrolAI._jinit(self, hashtable, ownerLayerInterface, gameInput)
     java_super_init(PacePatrolAI, self, hashtable, ownerLayerInterface, gameInput)
     TerrainPatrolAI._init_fields(self)
         -- super(...) made self above
-        TerrainEventHandler.getInstance(ownerLayerInterface):addListener(self.terrainEventListener)
-        self.terrainEventListener:onTerrainEvent(TerrainEventCircularStaticPool.getInstance():getNext(self.CLIFF))
+        TerrainEventHandler.getInstance(ownerLayerInterface):addListener(self.terrainEventListener_pTerrainPatrolAI)
+        self.terrainEventListener_pTerrainPatrolAI:onTerrainEvent(TerrainEventCircularStaticPool.getInstance():getNext(self.CLIFF_pTerrainPatrolAI))
     return self
 end
 
@@ -230,13 +239,13 @@ java_overload(TerrainPatrolAI, "update", 0, nil, "")
 
 
 function TerrainPatrolAI:changeDirectionIfCliffReached()
-        local list = self.terrainEventListener:getList()
+        local list = self.terrainEventListener_pTerrainPatrolAI:getList()
         local size = list:size()
         for index = 0, size - 1 do
             local terrainEvent = list:removeAt(index)
             local basicTerrainInfo = terrainEvent:getBasicTerrainInfo()
             local angle = basicTerrainInfo:getAngle()
-            if rawequal(angle, self.DOWN) then
+            if rawequal(angle, self.DOWN_pTerrainPatrolAI) then
                 self:nextDirection()
                 if not (self.isFollowLimitedByTerrain) then
                     self.logUtil:putF("Following Limited", self, "onTerrainEvent")

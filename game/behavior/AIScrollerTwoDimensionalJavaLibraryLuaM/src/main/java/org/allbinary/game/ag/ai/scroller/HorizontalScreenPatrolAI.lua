@@ -197,6 +197,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -216,13 +225,13 @@ setmetatable(HorizontalScreenPatrolAI, {__index = BasicAI})
 
 function HorizontalScreenPatrolAI:_init_fields()
     self.keyDirection = Canvas.LEFT
-    self.displayInfoSingleton = DisplayInfoSingleton.getInstance()
-    self.firingX = self.displayInfoSingleton:getLastHalfWidth()
-    self.firedIndex = 0
-    self.MAX_FIRE = 28
-    self.timeDelayHelper = TimeDelayHelper.new(240)
-    self.secondaryPlayerQueue = SecondaryPlayerQueueFactory.getInstance()
-    if self.sound == nil then self.sound = nil end
+    self.displayInfoSingleton_pHorizontalScreenPatrolAI = DisplayInfoSingleton.getInstance()
+    self.firingX_pHorizontalScreenPatrolAI = self.displayInfoSingleton_pHorizontalScreenPatrolAI:getLastHalfWidth()
+    self.firedIndex_pHorizontalScreenPatrolAI = 0
+    self.MAX_FIRE_pHorizontalScreenPatrolAI = 28
+    self.timeDelayHelper_pHorizontalScreenPatrolAI = TimeDelayHelper.new(240)
+    self.secondaryPlayerQueue_pHorizontalScreenPatrolAI = SecondaryPlayerQueueFactory.getInstance()
+    if self.sound_pHorizontalScreenPatrolAI == nil then self.sound_pHorizontalScreenPatrolAI = nil end
 end
 
 
@@ -230,8 +239,8 @@ function HorizontalScreenPatrolAI._jinit(self, hashtable, ownerLayerInterface, g
     java_super_init(BasicAI, self, ownerLayerInterface, gameInput)
     HorizontalScreenPatrolAI._init_fields(self)
         -- super(...) made self above
-        self.sound = hashtable:get(HorizontalScreenPatrolAI.SOUND)
-        if rawequal(self.sound, nil) then
+        self.sound_pHorizontalScreenPatrolAI = hashtable:get(HorizontalScreenPatrolAI.SOUND)
+        if rawequal(self.sound_pHorizontalScreenPatrolAI, nil) then
             error(require("java.lang.Exception").new("No Sound Provided!!"), 0)
         end
     return self
@@ -247,28 +256,28 @@ end
 -- throws Exception
 function HorizontalScreenPatrolAI:processAI(allBinaryLayerManager)
         java_super(BasicAI, "processKeyAI", 1)(self, self.keyDirection)
-        if self.timeDelayHelper:isTimeTNT() then
+        if self.timeDelayHelper_pHorizontalScreenPatrolAI:isTimeTNT() then
             local layerInterface = self:getOwnerLayerInterface()
             local currentOwnerLayerX = layerInterface:getXP()
             if currentOwnerLayerX < -layerInterface:getWidth() then
                 local y = MyRandomFactory.getInstance():getAbsoluteNextIntAllowZero(50)
-                layerInterface:setPosition(self.displayInfoSingleton:getLastWidth() + layerInterface:getWidth() + 50, y, layerInterface:getZP())
-                self.firedIndex = 0
-                self.firingX = self.displayInfoSingleton:getLastHalfWidth() + MyRandomFactory.getInstance():getNextInt(self.displayInfoSingleton:getLastHalfWidth())
-                self.secondaryPlayerQueue:add(self.sound)
+                layerInterface:setPosition(self.displayInfoSingleton_pHorizontalScreenPatrolAI:getLastWidth() + layerInterface:getWidth() + 50, y, layerInterface:getZP())
+                self.firedIndex_pHorizontalScreenPatrolAI = 0
+                self.firingX_pHorizontalScreenPatrolAI = self.displayInfoSingleton_pHorizontalScreenPatrolAI:getLastHalfWidth() + MyRandomFactory.getInstance():getNextInt(self.displayInfoSingleton_pHorizontalScreenPatrolAI:getLastHalfWidth())
+                self.secondaryPlayerQueue_pHorizontalScreenPatrolAI:add(self.sound_pHorizontalScreenPatrolAI)
             end
-            if currentOwnerLayerX < self.firingX and currentOwnerLayerX > -layerInterface:getWidth() then
+            if currentOwnerLayerX < self.firingX_pHorizontalScreenPatrolAI and currentOwnerLayerX > -layerInterface:getWidth() then
                 java_super(BasicAI, "processKeyAI", 1)(self, Canvas.KEY_NUM1)
                 local gameLayerManager = allBinaryLayerManager
                 local FIRE = (((gameLayerManager:getGameInfo():getCurrentLevel() + 12)) // (1 << (2)))
-                if FIRE > self.MAX_FIRE then
-                    FIRE = self.MAX_FIRE
+                if FIRE > self.MAX_FIRE_pHorizontalScreenPatrolAI then
+                    FIRE = self.MAX_FIRE_pHorizontalScreenPatrolAI
                 end
-                if self.firedIndex > FIRE then
-                    self.firedIndex = 0
-                    self.firingX = require("java.lang.Integer").MIN_VALUE
+                if self.firedIndex_pHorizontalScreenPatrolAI > FIRE then
+                    self.firedIndex_pHorizontalScreenPatrolAI = 0
+                    self.firingX_pHorizontalScreenPatrolAI = require("java.lang.Integer").MIN_VALUE
                 end
-                self.firedIndex = self.firedIndex + 1
+                self.firedIndex_pHorizontalScreenPatrolAI = self.firedIndex_pHorizontalScreenPatrolAI + 1
             end
         end
 end

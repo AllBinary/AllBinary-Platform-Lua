@@ -149,6 +149,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -167,7 +176,7 @@ GeographicMapCellPositionEvent.javaClassName = "org.allbinary.media.graphics.geo
 setmetatable(GeographicMapCellPositionEvent, {__index = AllBinaryEventObject})
 
 function GeographicMapCellPositionEvent:_init_fields()
-    self.geographicMapCellPosition = CellPositionFactory.getInstance().NONE
+    self.geographicMapCellPosition_pGeographicMapCellPositionEvent = CellPositionFactory.getInstance().NONE
 end
 
 
@@ -175,7 +184,7 @@ function GeographicMapCellPositionEvent._jinit(self, anyType, geographicMapCellP
     java_super_init(AllBinaryEventObject, self, anyType)
     GeographicMapCellPositionEvent._init_fields(self)
         -- super(...) made self above
-        self.geographicMapCellPosition = geographicMapCellPosition
+        self.geographicMapCellPosition_pGeographicMapCellPositionEvent = geographicMapCellPosition
     return self
 end
 
@@ -193,13 +202,13 @@ java_overload(GeographicMapCellPositionEvent, "init", 1, nil, "ClassOrInterfaceT
 
 
 function GeographicMapCellPositionEvent:setGeographicMapCellPosition(geographicMapCellPosition)
-        self.geographicMapCellPosition = geographicMapCellPosition
+        self.geographicMapCellPosition_pGeographicMapCellPositionEvent = geographicMapCellPosition
 end
 java_overload(GeographicMapCellPositionEvent, "setGeographicMapCellPosition", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "GeographicMapCellPosition")) end, "ClassOrInterfaceType:GeographicMapCellPosition")
 
 
 function GeographicMapCellPositionEvent:getGeographicMapCellPosition()
-        return self.geographicMapCellPosition
+        return self.geographicMapCellPosition_pGeographicMapCellPositionEvent
 end
 java_overload(GeographicMapCellPositionEvent, "getGeographicMapCellPosition", 0, nil, "")
 

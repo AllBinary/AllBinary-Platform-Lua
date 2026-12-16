@@ -188,6 +188,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -208,8 +217,8 @@ PacePatrolAI.java_implements = " TrackingEventListenerInterface "
 PacePatrolAI.java_interfaces = function() return {TrackingEventListenerInterface} end
 
 function PacePatrolAI:_init_fields()
-    if self.trackingList == nil then self.trackingList = nil end
-    if self.firingDistance == nil then self.firingDistance = 0 end
+    if self.trackingList_pPacePatrolAI == nil then self.trackingList_pPacePatrolAI = nil end
+    if self.firingDistance_pPacePatrolAI == nil then self.firingDistance_pPacePatrolAI = 0 end
     self.isFollowLimitedByTerrain = false
 end
 
@@ -219,7 +228,7 @@ function PacePatrolAI._jinit(self, hashtable, ownerLayerInterface, gameInput)
     PacePatrolAI._init_fields(self)
         -- super(...) made self above
         TrackingEventHandler.getInstance():addListenerInterface(self)
-        self.trackingList = BasicArrayListD.new()
+        self.trackingList_pPacePatrolAI = BasicArrayListD.new()
     return self
 end
 
@@ -265,9 +274,9 @@ function PacePatrolAI:setFiringDirectionForTargetIfInRange()
         local lastTrackingEvent = nil
         local lastTrackingLayerInterface = nil
         local directionCompositeInterface = nil
-        local size = self.trackingList:size()
+        local size = self.trackingList_pPacePatrolAI:size()
         for index = 0, size - 1 do
-            lastTrackingEvent = self.trackingList:get(0)
+            lastTrackingEvent = self.trackingList_pPacePatrolAI:get(0)
             lastTrackingLayerInterface = lastTrackingEvent:getLayerInterface()
             local x = lastTrackingLayerInterface:getXP()
             local y = lastTrackingLayerInterface:getYP()
@@ -303,20 +312,20 @@ java_overload(PacePatrolAI, "onEvent", 1, function(java_a1) return true and (jav
 
 
 function PacePatrolAI:onMovement(trackingEvent)
-        self.trackingList:clear()
-        self.trackingList:add(trackingEvent)
+        self.trackingList_pPacePatrolAI:clear()
+        self.trackingList_pPacePatrolAI:add(trackingEvent)
 end
 java_overload(PacePatrolAI, "onMovement", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "TrackingEvent")) end, "ClassOrInterfaceType:TrackingEvent")
 
 
 function PacePatrolAI:getFiringDistance()
-        return self.firingDistance
+        return self.firingDistance_pPacePatrolAI
 end
 java_overload(PacePatrolAI, "getFiringDistance", 0, nil, "")
 
 
 function PacePatrolAI:setFiringDistance(firingDistance)
-        self.firingDistance = firingDistance
+        self.firingDistance_pPacePatrolAI = firingDistance
 end
 java_overload(PacePatrolAI, "setFiringDistance", 1, function(java_a1) return true and type(java_a1) == "number" end, "INT:")
 

@@ -151,6 +151,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -169,8 +178,8 @@ ImageMiniMapLayer.javaClassName = "org.allbinary.game.layer.geographic.map.Image
 setmetatable(ImageMiniMapLayer, {__index = MiniMapLayer})
 
 function ImageMiniMapLayer:_init_fields()
-    self.image = NullImage.NULL_IMAGE
-    self.anchor = Anchor.TOP_LEFT
+    self.image_pImageMiniMapLayer = NullImage.NULL_IMAGE
+    self.anchor_pImageMiniMapLayer = Anchor.TOP_LEFT
 end
 
 
@@ -192,13 +201,13 @@ end
 function ImageMiniMapLayer:init()
         local aWidth = self.allBinaryTiledLayer:getWidth()
         local aHeight = self.allBinaryTiledLayer:getHeight()
-        self.image = PaintableToImageUtil.getImage(self.allBinaryTiledLayer, aWidth, aHeight)
+        self.image_pImageMiniMapLayer = PaintableToImageUtil.getImage(self.allBinaryTiledLayer, aWidth, aHeight)
 end
 java_overload(ImageMiniMapLayer, "init", 0, nil, "")
 
 
 function ImageMiniMapLayer:paint(graphics)
-        graphics:drawImage(self.image, self.x, self.y, self.anchor)
+        graphics:drawImage(self.image_pImageMiniMapLayer, self.x, self.y, self.anchor_pImageMiniMapLayer)
         self:paintDots(graphics)
 end
 java_overload(ImageMiniMapLayer, "paint", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "Graphics")) end, "ClassOrInterfaceType:Graphics")

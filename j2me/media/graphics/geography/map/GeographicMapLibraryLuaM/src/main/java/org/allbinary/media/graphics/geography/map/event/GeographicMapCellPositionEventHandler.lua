@@ -179,6 +179,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -197,7 +206,7 @@ GeographicMapCellPositionEventHandler.javaClassName = "org.allbinary.media.graph
 setmetatable(GeographicMapCellPositionEventHandler, {__index = BasicEventHandler})
 
 function GeographicMapCellPositionEventHandler:_init_fields()
-    self.list = BasicArrayListD.new()
+    self.list_pGeographicMapCellPositionEventHandler = BasicArrayListD.new()
 end
 
 
@@ -220,22 +229,22 @@ end
 
 
 function GeographicMapCellPositionEventHandler:addListener(miniMapLayer)
-        if not (self.list:contains(miniMapLayer)) then
-            self.list:add(miniMapLayer)
+        if not (self.list_pGeographicMapCellPositionEventHandler:contains(miniMapLayer)) then
+            self.list_pGeographicMapCellPositionEventHandler:add(miniMapLayer)
         end
 end
 java_overload(GeographicMapCellPositionEventHandler, "addListener", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "MiniMapLayer")) end, "ClassOrInterfaceType:MiniMapLayer")
 
 
 function GeographicMapCellPositionEventHandler:removeAllListeners()
-        self.list:clear()
+        self.list_pGeographicMapCellPositionEventHandler:clear()
         java_super(BasicEventHandler, "removeAllListeners", 0)(self)
 end
 java_overload(GeographicMapCellPositionEventHandler, "removeAllListeners", 0, nil, "")
 
 
 function GeographicMapCellPositionEventHandler:removeListener(eventListenerInterface)
-        self.list:remove(eventListenerInterface)
+        self.list_pGeographicMapCellPositionEventHandler:remove(eventListenerInterface)
         java_super(BasicEventHandler, "removeListener", 1)(self, eventListenerInterface)
 end
 java_overload(GeographicMapCellPositionEventHandler, "removeListener", 1, function(java_a1) return true and (java_a1 == nil or java_is(java_a1, "EventListenerInterface")) end, "ClassOrInterfaceType:EventListenerInterface")
@@ -244,10 +253,10 @@ java_overload(GeographicMapCellPositionEventHandler, "removeListener", 1, functi
 -- throws Exception
 function GeographicMapCellPositionEventHandler:fireEvent(eventObject)
         do
-            local index = self.list:size()
+            local index = self.list_pGeographicMapCellPositionEventHandler:size()
             while (function() index = index - 1 return index end)() >= 0 do
             local try_ok, try_error, try_value = pcall(function()
-                local miniMapLayer = self.list:get(index)
+                local miniMapLayer = self.list_pGeographicMapCellPositionEventHandler:get(index)
                 miniMapLayer:onGeographicMapCellPositionEvent(eventObject)
             end)
             if not try_ok then
@@ -266,10 +275,10 @@ java_overload(GeographicMapCellPositionEventHandler, "fireEvent", 1, function(ja
 function GeographicMapCellPositionEventHandler:fireRemoveEvent(eventObject)
         local list = self.eventListenerInterfaceList
         do
-            local index = self.list:size()
+            local index = self.list_pGeographicMapCellPositionEventHandler:size()
             while (function() index = index - 1 return index end)() >= 0 do
             local try_ok, try_error, try_value = pcall(function()
-                local miniMapLayer = self.list:get(index)
+                local miniMapLayer = self.list_pGeographicMapCellPositionEventHandler:get(index)
                 miniMapLayer:onRemoveGeographicMapCellPositionEvent(eventObject)
             end)
             if not try_ok then

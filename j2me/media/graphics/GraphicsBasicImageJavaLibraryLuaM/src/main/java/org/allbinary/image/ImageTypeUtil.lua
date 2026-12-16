@@ -38,6 +38,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -58,15 +67,15 @@ function ImageTypeUtil:_init_fields()
     self.PNG = "png"
     self.JPG = "jpg"
     self.GIF = "gif"
-    self.list = BasicArrayListD.new()
+    self.list_pImageTypeUtil = BasicArrayListD.new()
 end
 
 
 function ImageTypeUtil._jinit(self)
     ImageTypeUtil._init_fields(self)
-        self.list:add(self.JPG)
-        self.list:add(self.GIF)
-        self.list:add(self.PNG)
+        self.list_pImageTypeUtil:add(self.JPG)
+        self.list_pImageTypeUtil:add(self.GIF)
+        self.list_pImageTypeUtil:add(self.PNG)
     return self
 end
 
@@ -79,8 +88,8 @@ end
 
 function ImageTypeUtil:isSupported(mediaFileType)
         mediaFileType = string.lower(mediaFileType)
-        for index = self.list:size() - 1, 0, -1 do
-            local name = self.list:get(index)
+        for index = self.list_pImageTypeUtil:size() - 1, 0, -1 do
+            local name = self.list_pImageTypeUtil:get(index)
             if rawequal(((mediaFileType < name and -1) or (mediaFileType > name and 1) or 0), 0) then
                 return true
             end

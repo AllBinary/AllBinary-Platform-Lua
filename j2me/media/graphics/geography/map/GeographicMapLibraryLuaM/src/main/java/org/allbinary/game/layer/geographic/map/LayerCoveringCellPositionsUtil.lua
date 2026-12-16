@@ -41,6 +41,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -58,7 +67,7 @@ LayerCoveringCellPositionsUtil.className = "LayerCoveringCellPositionsUtil"
 LayerCoveringCellPositionsUtil.javaClassName = "org.allbinary.game.layer.geographic.map.LayerCoveringCellPositionsUtil"
 
 function LayerCoveringCellPositionsUtil:_init_fields()
-    self.cellPositionsUtil = CellPositionsUtil.getInstance()
+    self.cellPositionsUtil_pLayerCoveringCellPositionsUtil = CellPositionsUtil.getInstance()
 end
 
 function LayerCoveringCellPositionsUtil._jinit(self)
@@ -94,7 +103,7 @@ function LayerCoveringCellPositionsUtil:getAll(geographicMapInterface, topLeftGe
         if rawequal(rows, 0) then
             rows = 1
         end
-        return self.cellPositionsUtil:getAll(geographicMapInterface, topLeftGeographicMapCellPosition, columns, rows, reusableList)
+        return self.cellPositionsUtil_pLayerCoveringCellPositionsUtil:getAll(geographicMapInterface, topLeftGeographicMapCellPosition, columns, rows, reusableList)
 end
 
 LayerCoveringCellPositionsUtil.instance_f = LayerCoveringCellPositionsUtil.new()

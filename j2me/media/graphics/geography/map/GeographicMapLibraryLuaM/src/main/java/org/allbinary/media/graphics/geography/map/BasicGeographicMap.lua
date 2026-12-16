@@ -213,6 +213,15 @@ local function java_idiv(a, b)
     return math.floor(q)
 end
 
+local function java_div(a, b)
+    if math.type(a) == "integer" and math.type(b) == "integer" then
+        local q = a // b
+        if q < 0 and q * b ~= a then q = q + 1 end
+        return q
+    end
+    return a / b
+end
+
 local function java_int(value)
     -- a char (1 character string) whose type the converter did not know: (byte) name.charAt(i)
     if type(value) == "string" then
@@ -233,10 +242,10 @@ BasicGeographicMap.java_implements = " GeographicMapInterface "
 BasicGeographicMap.java_interfaces = function() return {GeographicMapInterface} end
 
 function BasicGeographicMap:_init_fields()
-    self.mathUtil = MathUtil.getInstance()
-    if self.geographicMapCellPositionFactory == nil then self.geographicMapCellPositionFactory = nil end
-    if self.geographicMapCellPositionFactoryInterface == nil then self.geographicMapCellPositionFactoryInterface = nil end
-    if self.geographicMapCellTypeFactory == nil then self.geographicMapCellTypeFactory = nil end
+    self.mathUtil_pBasicGeographicMap = MathUtil.getInstance()
+    if self.geographicMapCellPositionFactory_pBasicGeographicMap == nil then self.geographicMapCellPositionFactory_pBasicGeographicMap = nil end
+    if self.geographicMapCellPositionFactoryInterface_pBasicGeographicMap == nil then self.geographicMapCellPositionFactoryInterface_pBasicGeographicMap = nil end
+    if self.geographicMapCellTypeFactory_pBasicGeographicMap == nil then self.geographicMapCellTypeFactory_pBasicGeographicMap = nil end
 end
 
 
@@ -244,9 +253,9 @@ function BasicGeographicMap._jinit(self, id, name, cellTypeIdToGeographicMapCell
     java_super_init(SimpleGeographicMap, self, id, name, cellTypeIdToGeographicMapCellType, tiledLayer, foregroundBasicColor, backgroundBasicColor)
     BasicGeographicMap._init_fields(self)
         -- super(...) made self above
-        self.geographicMapCellPositionFactoryInterface = geographicMapCellPositionFactoryInterface
-        self.geographicMapCellPositionFactory = geographicMapCellPositionBaseFactory:getInstance(self)
-        self.geographicMapCellTypeFactory = geographicMapCellTypeFactory
+        self.geographicMapCellPositionFactoryInterface_pBasicGeographicMap = geographicMapCellPositionFactoryInterface
+        self.geographicMapCellPositionFactory_pBasicGeographicMap = geographicMapCellPositionBaseFactory:getInstance(self)
+        self.geographicMapCellTypeFactory_pBasicGeographicMap = geographicMapCellTypeFactory
     return self
 end
 
@@ -262,13 +271,13 @@ function BasicGeographicMap:getCellPosition(direction, oldGeographicMapCellPosit
         do
             local switch_value = direction
             if switch_value == 0 then
-                return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn() - 1, oldGeographicMapCellPosition:getRow())
+                return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn() - 1, oldGeographicMapCellPosition:getRow())
             elseif switch_value == 1 then
-                return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn() + 1, oldGeographicMapCellPosition:getRow())
+                return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn() + 1, oldGeographicMapCellPosition:getRow())
             elseif switch_value == 2 then
-                return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() - 1)
+                return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() - 1)
             elseif switch_value == 3 then
-                return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() + 1)
+                return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() + 1)
             else
                 error(require("java.lang.Exception").new("Only Four Directions"), 0)
             end
@@ -283,58 +292,58 @@ function BasicGeographicMap:getCellPositionNoThrow(direction, oldGeographicMapCe
             local switch_value = direction
             if switch_value == 0 then
                 if oldGeographicMapCellPosition:getColumn() - 1 >= 0 then
-                    return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn() - 1, oldGeographicMapCellPosition:getRow())
+                    return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn() - 1, oldGeographicMapCellPosition:getRow())
                 else
                     return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
                 end
                 if oldGeographicMapCellPosition:getColumn() + 1 < self:getAllBinaryTiledLayer():getColumns() then
-                    return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn() + 1, oldGeographicMapCellPosition:getRow())
+                    return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn() + 1, oldGeographicMapCellPosition:getRow())
                 else
                     return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
                 end
                 if oldGeographicMapCellPosition:getRow() - 1 >= 0 then
-                    return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() - 1)
+                    return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() - 1)
                 else
                     return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
                 end
                 if oldGeographicMapCellPosition:getRow() + 1 < self:getAllBinaryTiledLayer():getRows() then
-                    return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() + 1)
+                    return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() + 1)
                 else
                     return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
                 end
                 return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
             elseif switch_value == 1 then
                 if oldGeographicMapCellPosition:getColumn() + 1 < self:getAllBinaryTiledLayer():getColumns() then
-                    return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn() + 1, oldGeographicMapCellPosition:getRow())
+                    return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn() + 1, oldGeographicMapCellPosition:getRow())
                 else
                     return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
                 end
                 if oldGeographicMapCellPosition:getRow() - 1 >= 0 then
-                    return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() - 1)
+                    return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() - 1)
                 else
                     return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
                 end
                 if oldGeographicMapCellPosition:getRow() + 1 < self:getAllBinaryTiledLayer():getRows() then
-                    return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() + 1)
+                    return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() + 1)
                 else
                     return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
                 end
                 return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
             elseif switch_value == 2 then
                 if oldGeographicMapCellPosition:getRow() - 1 >= 0 then
-                    return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() - 1)
+                    return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() - 1)
                 else
                     return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
                 end
                 if oldGeographicMapCellPosition:getRow() + 1 < self:getAllBinaryTiledLayer():getRows() then
-                    return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() + 1)
+                    return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() + 1)
                 else
                     return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
                 end
                 return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
             elseif switch_value == 3 then
                 if oldGeographicMapCellPosition:getRow() + 1 < self:getAllBinaryTiledLayer():getRows() then
-                    return self.geographicMapCellPositionFactory:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() + 1)
+                    return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(oldGeographicMapCellPosition:getColumn(), oldGeographicMapCellPosition:getRow() + 1)
                 else
                     return SimpleGeographicMapCellPositionFactory.NULL_GEOGRAPHIC_MAP_CELL_POSITION
                 end
@@ -362,20 +371,20 @@ java_overload(BasicGeographicMap, "isOfFourDirections", 2, function(java_a1, jav
 -- throws Exception
 function BasicGeographicMap:getCellPositionAtXY(x, y)
         local allBinaryTiledLayer = self:getAllBinaryTiledLayer()
-        local i_column = self.mathUtil:abs(x / allBinaryTiledLayer:getCellHeight())
-        local i_row = self.mathUtil:abs(y / allBinaryTiledLayer:getCellWidth())
-        return self.geographicMapCellPositionFactory:getAt(i_column, i_row)
+        local i_column = self.mathUtil_pBasicGeographicMap:abs(java_div(x, allBinaryTiledLayer:getCellHeight()))
+        local i_row = self.mathUtil_pBasicGeographicMap:abs(java_div(y, allBinaryTiledLayer:getCellWidth()))
+        return self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(i_column, i_row)
 end
 java_overload(BasicGeographicMap, "getCellPositionAtXY", 2, function(java_a1, java_a2) return true and type(java_a1) == "number" and type(java_a2) == "number" end, "INT:,INT:")
 
 
 function BasicGeographicMap:getCellPositionAtXYNoThrow(x, y)
         local allBinaryTiledLayer = self:getAllBinaryTiledLayer()
-        local i_column = self.mathUtil:abs(x / allBinaryTiledLayer:getCellHeight())
-        local i_row = self.mathUtil:abs(y / allBinaryTiledLayer:getCellWidth())
+        local i_column = self.mathUtil_pBasicGeographicMap:abs(java_div(x, allBinaryTiledLayer:getCellHeight()))
+        local i_row = self.mathUtil_pBasicGeographicMap:abs(java_div(y, allBinaryTiledLayer:getCellWidth()))
         if allBinaryTiledLayer:getColumns() > i_column and allBinaryTiledLayer:getRows() > i_row then
             local try_ok, try_error, try_value = pcall(function()
-                do return "__jreturn", self.geographicMapCellPositionFactory:getAt(i_column, i_row) end
+                do return "__jreturn", self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(i_column, i_row) end
             end)
             if not try_ok then
                 local e = try_error
@@ -408,14 +417,14 @@ java_overload(BasicGeographicMap, "isOnMap", 1, function(java_a1) return true an
 function BasicGeographicMap:getCellPositionAtNoThrow(x, y, x2, y2, geographicMapCellPositionList)
         geographicMapCellPositionList:clear()
         local allBinaryTiledLayer = self:getAllBinaryTiledLayer()
-        local i_columnMin = self.mathUtil:abs(x / allBinaryTiledLayer:getCellHeight())
-        local i_rowMin = self.mathUtil:abs(y / allBinaryTiledLayer:getCellWidth())
-        local i_columnMax = self.mathUtil:abs(x2 / allBinaryTiledLayer:getCellHeight()) + 1
-        local i_rowMax = self.mathUtil:abs(y2 / allBinaryTiledLayer:getCellWidth()) + 1
+        local i_columnMin = self.mathUtil_pBasicGeographicMap:abs(java_div(x, allBinaryTiledLayer:getCellHeight()))
+        local i_rowMin = self.mathUtil_pBasicGeographicMap:abs(java_div(y, allBinaryTiledLayer:getCellWidth()))
+        local i_columnMax = self.mathUtil_pBasicGeographicMap:abs(java_div(x2, allBinaryTiledLayer:getCellHeight())) + 1
+        local i_rowMax = self.mathUtil_pBasicGeographicMap:abs(java_div(y2, allBinaryTiledLayer:getCellWidth())) + 1
         for columnIndex = i_columnMin, i_columnMax - 1 do
             for rowIndex = i_rowMin, i_rowMax - 1 do
                 if allBinaryTiledLayer:getColumns() > columnIndex and allBinaryTiledLayer:getRows() > rowIndex then
-                    geographicMapCellPositionList:add(self.geographicMapCellPositionFactory:getAt(columnIndex, rowIndex))
+                    geographicMapCellPositionList:add(self.geographicMapCellPositionFactory_pBasicGeographicMap:getAt(columnIndex, rowIndex))
                 end
             end
         end
@@ -455,19 +464,19 @@ java_overload(BasicGeographicMap, "getCellTypeAtXY", 2, function(java_a1, java_a
 
 
 function BasicGeographicMap:getGeographicMapCellPositionFactory()
-        return self.geographicMapCellPositionFactory
+        return self.geographicMapCellPositionFactory_pBasicGeographicMap
 end
 java_overload(BasicGeographicMap, "getGeographicMapCellPositionFactory", 0, nil, "")
 
 
 function BasicGeographicMap:getGeographicMapCellPositionFactoryInterface()
-        return self.geographicMapCellPositionFactoryInterface
+        return self.geographicMapCellPositionFactoryInterface_pBasicGeographicMap
 end
 java_overload(BasicGeographicMap, "getGeographicMapCellPositionFactoryInterface", 0, nil, "")
 
 
 function BasicGeographicMap:getGeographicMapCellTypeFactory()
-        return self.geographicMapCellTypeFactory
+        return self.geographicMapCellTypeFactory_pBasicGeographicMap
 end
 java_overload(BasicGeographicMap, "getGeographicMapCellTypeFactory", 0, nil, "")
 
